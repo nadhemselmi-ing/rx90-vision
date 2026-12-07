@@ -22,3 +22,6 @@ convoyeur_node:
     grillage: false             # grillage de securite autour du robot (true = afficher)
     vue_spectateur: [3.2, -0.9, 2.3, 0.47, 3.1416]   # J10 : camera de la vue d'ensemble (x, y, z, tangage, lacet)
     course_moule: 0.20          # J12 : ouverture du moule de la presse (m)
+    max_bac: 40                 # J13 : articles gardes dans le bac des rebuts (le robot mobile le vide avant)
+    broyeur: [-0.75, -2.20]     # J13 : centre de la tremie de reception du broyeur (x, y)
+    base_amr: [-2.60, 1.70, 1.5708]   # J13 : place du robot mobile a sa borne de recharge (x, y, lacet)

@@ -4,7 +4,7 @@ project(rx90_cellule)
 find_package(ament_cmake REQUIRED)
 
 # Monde, modeles des articles, launch, parametres, configuration RViz
-install(DIRECTORY worlds models launch config rviz
+install(DIRECTORY worlds models launch config rviz cartes
   DESTINATION share/${PROJECT_NAME})
 
 # Noeuds Python

@@ -8,6 +8,14 @@ J12 : la presse a injecter et le chassis du tapis sont des maillages CAO (cao/ge
 le rayonnage, les palettes et le transpalette sont des modeles de l'entrepot AWS RoboMaker (licence MIT-0).
 Le reste est fait de formes simples (boites, cylindres).
 Les cotes de la ligne viennent de config/cellule.yaml, comme pour convoyeur_node.
+
+J13 (robot mobile) : le broyeur des rebuts, la borne de recharge du robot mobile, et le bac des rebuts devient un
+modele a part (bac basculant, anime par mission_amr.py). Les equipements recoivent des collisions simples (boites)
+pour que le lidar du robot mobile les voie, et la carte de navigation est tiree des memes boites :
+
+    python3 generer_monde.py ../config/cellule.yaml ../worlds/cellule_rx90.world ../cartes/cellule_rx90
+
+ecrit aussi cartes/cellule_rx90.pgm et cartes/cellule_rx90.yaml (carte d'occupation pour Nav2, 5 cm par pixel).
 """
 import math
 import sys
@@ -86,8 +94,16 @@ class Modele:
         self.elements.append(f'<visual name="v_e{self.n}"><pose>{f(pose)}</pose>'
                              f'<geometry><mesh><uri>{uri}</uri></mesh></geometry></visual>')
 
-    def xml(self, extra=''):
-        return (f'<model name="{self.nom}"><static>true</static><link name="lien">'
+    def obstacle(self, x0, x1, y0, y1, z0, z1):
+        """J13 : collision seule (invisible) : le lidar du robot mobile la voit, la carte la reprend."""
+        self.n += 1
+        c, d = ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), (x1 - x0, y1 - y0, z1 - z0)
+        self.elements.append(f'<collision name="c_e{self.n}"><pose>{f(c)} 0 0 0</pose>'
+                             f'<geometry><box><size>{f(d)}</size></box></geometry></collision>')
+
+    def xml(self, extra='', pose=None):
+        p = f'<pose>{f(pose)}</pose>' if pose is not None else ''
+        return (f'<model name="{self.nom}"><static>true</static>{p}<link name="lien">'
                 + '\n'.join(self.elements) + extra + '</link></model>')
 
 
@@ -98,7 +114,7 @@ def batiment():
     m.boite(-0.95, 1.25, -1.10, 1.10, 0.0, 0.002, EPOXY)                 # sol epoxy de la cellule
     # murs (le cote x = +5,5 reste ouvert, c'est de la qu'on regarde)
     for (x0, x1, y0, y1) in [(-4.6, -4.5, -6.5, 5.5), (-4.5, 5.5, -6.6, -6.5), (-4.5, 5.5, 5.5, 5.6)]:
-        m.boite(x0, x1, y0, y1, 0.0, 4.5, MUR)
+        m.boite(x0, x1, y0, y1, 0.0, 4.5, MUR, collision=True)
     m.boite(-4.5, -4.48, -6.5, 5.5, 0.0, 1.2, SOUBASSEMENT)
     m.boite(-4.5, 5.5, -6.5, -6.48, 0.0, 1.2, SOUBASSEMENT)
     m.boite(-4.5, 5.5, 5.48, 5.5, 0.0, 1.2, SOUBASSEMENT)
@@ -107,7 +123,7 @@ def batiment():
     for x in (-3.0, 0.0, 3.0):
         m.boite(x - 1.1, x + 1.1, -6.49, -6.47, 3.2, 4.1, VITRE, emission=0.35)
     for y in (-6.3, -3.5, -0.5, 2.5, 5.3):                               # poteaux acier
-        m.boite(-4.48, -4.20, y - 0.14, y + 0.14, 0.0, 4.5, POTEAU)
+        m.boite(-4.48, -4.20, y - 0.14, y + 0.14, 0.0, 4.5, POTEAU, collision=True)
     m.boite(1.8, 4.8, 5.46, 5.48, 0.0, 3.6, (0.58, 0.60, 0.62))          # porte sectionnelle
     for z in (0.6, 1.2, 1.8, 2.4, 3.0):
         m.boite(1.8, 4.8, 5.455, 5.46, z - 0.01, z + 0.01, (0.45, 0.47, 0.50))
@@ -149,7 +165,7 @@ def presse(p):
     for k, (coul, em) in enumerate((((0.1, 0.8, 0.2), 0.9), ((0.9, 0.55, 0.05), 0.1), ((0.8, 0.1, 0.1), 0.1))):
         m.cylindre((xs, ysig, z1 + 0.25 + 0.065 * k), 0.035, 0.06, coul, emission=em)
     for x in (-1.65, 2.45):                                              # potelets de protection
-        m.cylindre((x, -2.75, 0.5), 0.06, 1.0, JAUNE)
+        m.cylindre((x, -2.75, 0.5), 0.06, 1.0, JAUNE, collision=True)
         for z in (0.35, 0.75):
             m.cylindre((x, -2.75, z), 0.061, 0.1, NOIR)
     return m
@@ -198,7 +214,7 @@ def poste_inspection(p):
         else:
             m.boite(xs - 0.01, xs + 0.01, yc - 0.30, yc + 0.30, zt - 0.06, ztoit, (0.27, 0.29, 0.32))
         for ys in (yc - 0.28, yc + 0.28):
-            m.boite(xs - 0.02, xs + 0.02, ys - 0.02, ys + 0.02, 0.0, zt - 0.06, ALU)
+            m.boite(xs - 0.02, xs + 0.02, ys - 0.02, ys + 0.02, 0.0, zt - 0.06, ALU, collision=True)
     m.boite(x - 0.24, x + 0.24, yc - 0.31, yc + 0.31, ztoit, ztoit + 0.02, RAL7035)
     m.boite(x - 0.10, x + 0.10, yc - 0.10, yc + 0.10, ztoit + 0.02, ztoit + 0.10, GRIS_FONCE)
     m.boite(x - 0.24, x + 0.24, yc + 0.305, yc + 0.315, ztoit - 0.12, ztoit, VERT)     # bandeau "controle"
@@ -305,7 +321,7 @@ def cellule(p):
             m.boite(-0.40, -0.20, y - 0.014, y + 0.014, 1.40, 1.60, JAUNE)
     # armoire electrique + colonne lumineuse
     m.boite(-1.75, -1.35, -1.0, -0.2, 0.0, 0.1, NOIR)
-    m.boite(-1.75, -1.35, -1.0, -0.2, 0.1, 2.1, RAL7035)
+    m.boite(-1.75, -1.35, -1.0, -0.2, 0.1, 2.1, RAL7035, collision=True)
     m.boite(-1.349, -1.346, -0.603, -0.597, 0.15, 2.05, GRIS_FONCE)
     for yh in (-0.66, -0.54):
         m.boite(-1.345, -1.33, yh - 0.01, yh + 0.01, 1.0, 1.2, NOIR)
@@ -320,7 +336,7 @@ def cellule(p):
         m.cylindre((-1.45, -0.3, 2.25 + 0.07 * k), 0.04, 0.07, c, emission=e)
     m.cylindre((-1.45, -0.3, 2.47), 0.042, 0.02, NOIR)
     # baie de commande du robot + boitier de programmation
-    m.boite(-1.75, -1.30, 0.05, 0.65, 0.0, 0.95, GRIS_FONCE)
+    m.boite(-1.75, -1.30, 0.05, 0.65, 0.0, 0.95, GRIS_FONCE, collision=True)
     for z in (0.3, 0.38, 0.46, 0.54):
         m.boite(-1.30, -1.295, 0.15, 0.55, z, z + 0.03, (0.32, 0.33, 0.36))
     m.boite(-1.30, -1.295, 0.52, 0.56, 0.82, 0.86, (0.1, 0.9, 0.2), emission=0.9)
@@ -336,23 +352,48 @@ def cellule(p):
     return m
 
 
+# J13 : dimensions du bac des rebuts (reprises par mission_amr.py pour le basculement)
+BAC = {'lx': 0.36, 'ly': 0.30, 'h': 0.22, 'e': 0.008}
+
+
+def pivot_bac(p):
+    """Axe de basculement du bac des rebuts : son arete superieure cote -x (le bac se vide vers le robot mobile)."""
+    bx, by, bz = p['bac_rebuts']
+    return (bx - BAC['lx'] / 2, by, bz)
+
+
+def bac_rebuts(p):
+    """J13 : bac basculant, modele a part dont l'origine est l'axe de basculement (anime par mission_amr.py)."""
+    m = Modele('bac_rebuts')
+    lx, ly, h, e = BAC['lx'], BAC['ly'], BAC['h'], BAC['e']
+    m.boite(0, lx, -ly / 2, ly / 2, -h, -h + e, ROUGE, collision=True)
+    for (a, b, c, d) in [(0, lx, -ly / 2, -ly / 2 + e), (0, lx, ly / 2 - e, ly / 2),
+                         (0, e, -ly / 2, ly / 2), (lx - e, lx, -ly / 2, ly / 2)]:
+        m.boite(a, b, c, d, -h, 0, ROUGE, collision=True)
+    m.boite(lx, lx + 0.002, -0.08, 0.08, -0.12, -0.04, BLANC)
+    for ys in (-ly / 2 - 0.012, ly / 2 + 0.002):                         # oreilles de l'axe
+        m.boite(-0.012, 0.03, ys, ys + 0.01, -0.06, 0.0, GRIS_FONCE)
+    return m
+
+
 def bacs(p):
     m = Modele('bacs')
-    # bac des rebuts (rouge) sur son support, a portee du robot
+    # support du bac des rebuts (le bac lui-meme est le modele bac_rebuts) : pieds, axe de basculement, verin
     bx, by, bz = p['bac_rebuts']
-    lx, ly, h, e = 0.36, 0.30, 0.22, 0.008
+    lx, ly, h = BAC['lx'], BAC['ly'], BAC['h']
     z0 = bz - h
     for sx in (-1, 1):
         for sy in (-1, 1):
-            m.boite(bx + sx * lx / 2 - 0.02 * (sx + 1), bx + sx * lx / 2 - 0.02 * (sx - 1) - 0.04,
-                    by + sy * ly / 2 - 0.02 * (sy + 1), by + sy * ly / 2 - 0.02 * (sy - 1) - 0.04, 0.0, z0, NOIR)
-    m.boite(bx - lx / 2, bx + lx / 2, by - ly / 2, by + ly / 2, z0, z0 + e, ROUGE, collision=True)
-    for (a, b, c, d) in [(bx - lx / 2, bx + lx / 2, by - ly / 2, by - ly / 2 + e),
-                         (bx - lx / 2, bx + lx / 2, by + ly / 2 - e, by + ly / 2),
-                         (bx - lx / 2, bx - lx / 2 + e, by - ly / 2, by + ly / 2),
-                         (bx + lx / 2 - e, bx + lx / 2, by - ly / 2, by + ly / 2)]:
-        m.boite(a, b, c, d, z0, bz, ROUGE, collision=True)
-    m.boite(bx + lx / 2, bx + lx / 2 + 0.002, by - 0.08, by + 0.08, bz - 0.12, bz - 0.04, BLANC)
+            xa = bx + sx * lx / 2 - (0.035 if sx > 0 else 0.0)
+            ya = by + sy * ly / 2 - (0.035 if sy > 0 else 0.0)
+            m.boite(xa, xa + 0.035, ya, ya + 0.035, 0.0, z0 - 0.02, NOIR, collision=True)
+    m.boite(bx - lx / 2, bx + lx / 2, by - ly / 2, by + ly / 2, z0 - 0.02, z0 - 0.005, NOIR)   # berceau
+    xp, yp, zp = pivot_bac(p)
+    for sy in (-1, 1):                                                   # montants de l'axe
+        y = by + sy * (ly / 2 + 0.025)
+        m.boite(xp - 0.02, xp + 0.02, y - 0.012, y + 0.012, z0 - 0.02, zp + 0.02, NOIR)
+    m.cylindre((xp, by, zp), 0.010, ly + 0.08, ACIER, axe='y')
+    m.cylindre((bx + 0.10, by - ly / 2 - 0.03, z0 - 0.02), 0.018, 0.10, JAUNE, axe='z')   # verin de basculement
     # caisse des conformes (verte), glissee sous le bout du tapis
     cx, cy, lx, ly, h, e = p['x_ligne'], p['y_fin'] + 0.075, 0.60, 0.55, 0.55, 0.015
     m.boite(cx - lx / 2, cx + lx / 2, cy - ly / 2, cy + ly / 2, 0.0, 0.05, GRIS_FONCE)
@@ -386,13 +427,166 @@ def stockage():
         m.boite(1.0, 1.6, 2.4 + dy - 0.05, 2.4 + dy + 0.05, 0.0, 0.1, BOIS)
     m.boite(1.0, 1.6, 1.8, 3.0, 0.1, 0.125, BOIS)
     m.boite(1.0, 1.6, 2.1, 2.7, 0.125, 0.675, VERT)
+    m.obstacle(1.0, 1.6, 1.8, 3.0, 0.0, 0.7)
     return m
+
+
+# ================================================================== J13 : robot mobile, broyeur, carte
+def implantation_broyeur(p):
+    """Cotes du broyeur (m), identiques a cao/generer_equipements.py (Broyeur)."""
+    xh, yh = p['broyeur']
+    return {'xh': xh, 'yh': yh, 'xa': xh - 1.95, 'xb': xh - 1.25, 'bord_tremie': yh + 0.30, 'z_tremie': 0.30,
+            'tiroir': (xh - 1.91, xh - 1.29, yh - 0.22, yh + 0.30, 0.09, 0.60)}
+
+
+def broyeur(p):
+    """Broyeur des rebuts (maillage CAO) : vitre du tiroir des granules, collisions basses pour le lidar."""
+    m = Modele('broyeur')
+    m.maillage('model://broyeur/meshes/broyeur.dae')
+    b = implantation_broyeur(p)
+    xh, yh, xa, xb = b['xh'], b['yh'], b['xa'], b['xb']
+    x0, x1, y0, y1, z0, z1 = b['tiroir']
+    m.boite(xa + 0.04, xb - 0.04, yh + 0.297, yh + 0.300, 0.09, 0.60, (0.70, 0.82, 0.90), transparence=0.7)
+    m.boite(xa + 0.04, xb - 0.04, yh - 0.222, yh - 0.220, 0.09, 0.60, GRIS_FONCE)        # fond du tiroir
+    m.boite(xa + 0.04, xb - 0.04, yh - 0.22, yh + 0.297, 0.06, 0.09, GRIS_FONCE)            # plancher
+    # signalisation au sol : zone de vidage du robot mobile devant la tremie
+    yb = b['bord_tremie']
+    for (u0, u1, v0, v1) in [(xh - 0.40, xh + 0.40, yb + 0.02, yb + 0.06), (xh - 0.40, xh + 0.40, yb + 0.86, yb + 0.90),
+                             (xh - 0.40, xh - 0.36, yb + 0.02, yb + 0.90), (xh + 0.36, xh + 0.40, yb + 0.02, yb + 0.90)]:
+        m.boite(u0, u1, v0, v1, 0.0, 0.003, JAUNE)
+    # collisions (vues par le lidar) : tremie de reception, convoyeur, broyeur, moteur, armoire
+    m.obstacle(xh - 0.35, xh + 0.35, yh - 0.30, yh + 0.30, 0.0, 0.22)
+    m.obstacle(xh - 1.25, xh - 0.35, yh - 0.17, yh + 0.17, 0.0, 0.55)
+    m.obstacle(xa, xb, yh - 0.30, yh + 0.30, 0.0, 0.06)
+    for (u0, u1) in ((xa, xa + 0.04), (xb - 0.04, xb)):
+        m.obstacle(u0, u1, yh - 0.30, yh + 0.30, 0.06, 0.70)
+    m.obstacle(xa, xb, yh - 0.30, yh - 0.22, 0.06, 0.70)
+    m.obstacle(xa + 0.20, xa + 0.50, yh - 0.70, yh - 0.30, 0.0, 0.70)
+    m.obstacle(xa - 0.20, xa, yh - 0.15, yh + 0.15, 0.55, 1.10)
+    return m
+
+
+def granules(p):
+    """Granules dans le tiroir du broyeur : boite dont le dessus est le niveau (mission_amr.py la remonte).
+    Pose de depart : dessus au fond du tiroir (le reste est sous le sol)."""
+    x0, x1, y0, y1, z0, z1 = implantation_broyeur(p)['tiroir']
+    m = Modele('broyeur_granules')
+    m.boite(x0, x1, y0, y1 - 0.01, -0.50, 0.0, (0.86, 0.70, 0.22))
+    for k in range(40):                                                   # quelques grains plus fonces en surface
+        u = x0 + 0.02 + (x1 - x0 - 0.04) * ((k * 0.618) % 1.0)
+        v = y0 + 0.02 + (y1 - y0 - 0.06) * ((k * 0.382 + 0.1) % 1.0)
+        m.boite(u - 0.006, u + 0.006, v - 0.006, v + 0.006, -0.004, 0.002, (0.62, 0.36, 0.10))
+    return m, (0, 0, z0, 0, 0, 0)
+
+
+def borne_recharge(p):
+    """Borne de recharge du robot mobile, devant sa place de stationnement (base_amr = x, y, lacet)."""
+    x, y, lacet = p['base_amr']
+    m = Modele('borne_recharge')
+    c, s_ = math.cos(lacet), math.sin(lacet)
+
+    def boite_locale(u0, u1, v0, v1, z0, z1, coul, **k):            # u vers l'avant du robot, v a sa gauche
+        cu, cv = (u0 + u1) / 2, (v0 + v1) / 2
+        m.ajoute('box', (x + c * cu - s_ * cv, y + s_ * cu + c * cv, (z0 + z1) / 2), (u1 - u0, v1 - v0, z1 - z0),
+                 coul, rot=(0, 0, lacet), **k)
+    boite_locale(0.52, 0.67, -0.20, 0.20, 0.0, 0.48, RAL7035, collision=True)          # borne
+    boite_locale(0.515, 0.52, -0.12, 0.12, 0.08, 0.16, ACIER)                          # contacts de charge
+    boite_locale(0.515, 0.52, -0.10, 0.10, 0.30, 0.40, (0.12, 0.42, 0.70), emission=0.6)
+    boite_locale(0.52, 0.67, -0.20, 0.20, 0.48, 0.50, VERT, emission=0.5)
+    # place de stationnement au sol
+    for (u0, u1, v0, v1) in [(-0.45, 0.50, -0.33, -0.29), (-0.45, 0.50, 0.29, 0.33), (-0.45, -0.41, -0.33, 0.33)]:
+        boite_locale(u0, u1, v0, v1, 0.0, 0.003, JAUNE)
+    return m
+
+
+def obstacles_fixes(p):
+    """Collisions invisibles des equipements dessines par des maillages (presse, tapis, stockage AWS, embase) :
+    ce sont des boites simples a la hauteur du lidar, que la carte reprend."""
+    m = Modele('obstacles')
+    x, w = p['x_ligne'], p['largeur_tapis']
+    m.obstacle(-2.0, 2.7, -4.2, -3.2, 0.0, 0.80)                          # bati de la presse
+    m.obstacle(x - 0.18, x + 0.18, p['y_debut'] - 0.05, p['y_fin'] - 0.22, 0.0, 0.55)   # chassis du tapis
+    m.obstacle(x + 0.15, x + 0.62, p['y_fin'] - 0.15, p['y_fin'] + 0.04, 0.45, 0.75)   # motoreducteur
+    for (x0, x1, y0, y1, h) in [(-4.14, -3.26, -2.96, 0.96, 2.6), (-4.14, -3.26, 1.04, 4.96, 2.6),   # rayonnages
+                                (-2.27, -0.13, 2.61, 4.59, 1.1), (-4.05, -2.55, -5.90, -4.90, 1.8),   # palettes
+                                (-0.15, 0.95, 3.45, 4.35, 0.9), (3.52, 5.28, -6.32, -4.28, 1.8),    # transpalette
+                                (-4.47, -3.62, -4.62, -3.18, 1.3), (2.50, 3.50, 3.10, 4.10, 1.4)]:  # poubelle, seau
+        m.obstacle(x0, x1, y0, y1, 0.0, h)
+    return m
+
+
+def cases_occupees(p):
+    """Rectangles (x0, x1, y0, y1) occupes au sol, pour la carte de navigation : toutes les collisions sous 0,60 m
+    (le robot mobile mesure 0,47 m de haut), plus les zones a eviter (dessous du tapis, goulotte de cables)."""
+    r = []
+    for mo in (batiment(), presse(p), convoyeur(p), poste_inspection(p)[0], cellule(p), bacs(p), stockage(),
+               obstacles_fixes(p), broyeur(p), borne_recharge(p)):
+        for e in mo.elements:
+            if not e.startswith('<collision'):
+                continue
+            r += _rectangles(e)
+    x = p['x_ligne']
+    r.append((x - 0.22, x + 0.62, p['y_debut'] - 0.05, p['y_fin'] + 0.05))   # tout le tapis et son moteur
+    r.append((x - 0.30, x + 0.30, p['y_fin'], p['y_fin'] + 0.36))            # caisse des conformes
+    bx, by, _ = p['bac_rebuts']
+    r.append((bx - 0.19, bx + 0.19, by - 0.17, by + 0.17))                   # bac des rebuts (en l'air)
+    r.append((-0.26, 0.26, -0.26, 0.26))                                     # embase du robot RX90
+    r.append((-1.30, -0.26, 0.24, 0.36))                                     # goulotte de cables au sol
+    b = implantation_broyeur(p)
+    r.append((b['xa'] - 0.22, b['xh'] + 0.36, b['yh'] - 0.72, b['bord_tremie']))   # tout le broyeur
+    return r
+
+
+def _rectangles(e):
+    """Emprise au sol d'un element <collision> (boite ou cylindre, eventuellement tourne autour de z)."""
+    import re
+    pose = [float(v) for v in re.search(r'<pose>([^<]*)</pose>', e).group(1).split()]
+    cx, cy, cz, _, _, lacet = pose
+    if '<box>' in e:
+        sx, sy, sz = [float(v) for v in re.search(r'<size>([^<]*)</size>', e).group(1).split()]
+    else:
+        rr = float(re.search(r'<radius>([^<]*)</radius>', e).group(1))
+        sz = float(re.search(r'<length>([^<]*)</length>', e).group(1))
+        sx = sy = 2 * rr
+    if cz - sz / 2 > 0.60 or cz + sz / 2 < 0.02:                           # au-dessus du robot ou au ras du sol
+        return []
+    c, s_ = abs(math.cos(lacet)), abs(math.sin(lacet))
+    hx, hy = (c * sx + s_ * sy) / 2, (s_ * sx + c * sy) / 2
+    return [(cx - hx, cx + hx, cy - hy, cy + hy)]
+
+
+def ecrire_carte(p, base, resolution=0.05):
+    """Carte d'occupation au format de map_server (PGM + YAML) : noir = occupe, blanc = libre."""
+    import os
+    x0, y0, x1, y1 = -4.75, -6.75, 5.75, 5.75
+    nx, ny = int(round((x1 - x0) / resolution)), int(round((y1 - y0) / resolution))
+    grille = [[254] * nx for _ in range(ny)]
+    for (a, b, c, d) in cases_occupees(p):
+        i0, i1 = max(0, int(math.floor((a - x0) / resolution))), min(nx - 1, int(math.ceil((b - x0) / resolution)) - 1)
+        j0, j1 = max(0, int(math.floor((c - y0) / resolution))), min(ny - 1, int(math.ceil((d - y0) / resolution)) - 1)
+        for j in range(j0, j1 + 1):
+            for i in range(i0, i1 + 1):
+                grille[j][i] = 0
+    os.makedirs(os.path.dirname(os.path.abspath(base)), exist_ok=True)
+    with open(base + '.pgm', 'wb') as fh:
+        fh.write(f'P5\n# carte de la ligne RX90 (generer_monde.py)\n{nx} {ny}\n255\n'.encode())
+        for j in reversed(range(ny)):                                       # premiere ligne du PGM = haut (y max)
+            fh.write(bytes(grille[j]))
+    with open(base + '.yaml', 'w') as fh:
+        fh.write(f'image: {os.path.basename(base)}.pgm\nmode: trinary\nresolution: {resolution}\n'
+                 f'origin: [{x0}, {y0}, 0.0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.25\n')
+    return nx, ny
 
 
 def monde(p):
     insp, capteur = poste_inspection(p)
-    modeles = [batiment(), presse(p), plateau_mobile(), convoyeur(p), cellule(p), bacs(p), stockage()]
+    modeles = [batiment(), presse(p), plateau_mobile(), convoyeur(p), cellule(p), bacs(p), stockage(),
+               obstacles_fixes(p)]
     corps = '\n'.join(mo.xml() for mo in modeles) + '\n' + insp.xml(capteur)
+    corps += '\n' + bac_rebuts(p).xml(pose=pivot_bac(p) + (0, 0, 0))                # J13 : bac basculant
+    if 'broyeur' in p:                                                    # J13 : robot mobile et broyeur
+        gr, pose_gr = granules(p)
+        corps += '\n' + broyeur(p).xml() + '\n' + gr.xml(pose=pose_gr) + '\n' + borne_recharge(p).xml()
     if 'vue_spectateur' in p:                                             # J10 : vue d'ensemble
         vue, capteur_vue = camera_vue(p)
         corps += '\n' + vue.xml(capteur_vue)
@@ -459,3 +653,6 @@ if __name__ == '__main__':
     with open(sys.argv[2], 'w') as fh:
         fh.write(xml)
     print(f'{sys.argv[2]} : {xml.count("<visual")} visuels, {xml.count("<collision")} collisions')
+    if len(sys.argv) > 3:                                                 # J13 : carte de navigation
+        nx, ny = ecrire_carte(p, sys.argv[3])
+        print(f'{sys.argv[3]}.pgm : {nx} x {ny} pixels de 5 cm')

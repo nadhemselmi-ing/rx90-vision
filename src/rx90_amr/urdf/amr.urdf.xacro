@@ -1,0 +1,219 @@
+<?xml version="1.0"?>
+<!--
+  J13 : robot mobile (AMR) qui evacue les rebuts du bac vers le broyeur.
+  Robot differentiel : deux roues motrices au centre, quatre roulettes folles (spheres sans frottement),
+  lidar 2D a l'avant (champ de 190 degres), benne basculante articulee a l'arriere.
+  Tous les reperes sont prefixes amr_ pour ne pas se melanger a ceux du RX90 dans l'arbre TF.
+  Maillages : cao/generer_amr.py (CadQuery). Cotes en metres.
+-->
+<robot name="amr" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:property name="r_roue" value="0.075"/>
+  <xacro:property name="y_roue" value="0.195"/>
+  <xacro:property name="e_roue" value="0.040"/>
+  <xacro:property name="m_chassis" value="45.0"/>
+  <xacro:property name="m_roue" value="2.5"/>
+  <xacro:property name="m_benne" value="6.0"/>
+  <xacro:property name="x_lidar" value="0.300"/>
+  <xacro:property name="z_lidar" value="0.200"/>
+
+  <xacro:macro name="maillage" params="nom">
+    <visual>
+      <geometry><mesh filename="file://$(find rx90_amr)/meshes/${nom}.dae"/></geometry>
+    </visual>
+  </xacro:macro>
+
+  <xacro:macro name="inertie_boite" params="m x y z cx:=0 cy:=0 cz:=0">
+    <inertial>
+      <origin xyz="${cx} ${cy} ${cz}"/>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(y*y+z*z)/12}" iyy="${m*(x*x+z*z)/12}" izz="${m*(x*x+y*y)/12}" ixy="0" ixz="0" iyz="0"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="roulette" params="x y">
+    <collision>
+      <origin xyz="${x} ${y} 0.037"/>
+      <geometry><sphere radius="0.025"/></geometry>
+    </collision>
+  </xacro:macro>
+
+  <!-- repere au sol, entre les roues motrices (celui que Nav2 deplace) -->
+  <link name="amr_base_footprint"/>
+
+  <link name="amr_base_link">
+    <xacro:maillage nom="amr_chassis"/>
+    <!-- caisse : l'avant (fenetre du lidar) est laisse libre pour que le lidar ne se voie pas -->
+    <collision>
+      <origin xyz="-0.030 0 0.170"/>
+      <geometry><box size="0.580 0.460 0.260"/></geometry>
+    </collision>
+    <!-- roulettes folles : spheres sans frottement, 12 mm au-dessus du sol : les roues motrices portent le robot
+         (sinon le poids repose sur les roulettes et les roues patinent) -->
+    <xacro:roulette x="0.25" y="0.17"/>
+    <xacro:roulette x="0.25" y="-0.17"/>
+    <xacro:roulette x="-0.25" y="0.17"/>
+    <xacro:roulette x="-0.25" y="-0.17"/>
+    <xacro:inertie_boite m="${m_chassis}" x="0.64" y="0.46" z="0.26" cz="0.15"/>
+  </link>
+  <joint name="amr_base_joint" type="fixed">
+    <parent link="amr_base_footprint"/>
+    <child link="amr_base_link"/>
+  </joint>
+
+  <!-- roues motrices -->
+  <xacro:macro name="roue" params="cote s">
+    <link name="amr_roue_${cote}">
+      <xacro:maillage nom="amr_roue"/>
+      <!-- sphere plutot que cylindre : le contact cylindre/boite d'ODE bloque le robot sur le sol (une boite) -->
+      <collision>
+        <geometry><sphere radius="${r_roue}"/></geometry>
+      </collision>
+      <inertial>
+        <mass value="${m_roue}"/>
+        <inertia ixx="${m_roue*(3*r_roue*r_roue+e_roue*e_roue)/12}" iyy="${m_roue*r_roue*r_roue/2}"
+                 izz="${m_roue*(3*r_roue*r_roue+e_roue*e_roue)/12}" ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+    </link>
+    <joint name="amr_roue_${cote}_joint" type="continuous">
+      <parent link="amr_base_link"/>
+      <child link="amr_roue_${cote}"/>
+      <origin xyz="0 ${s*y_roue} ${r_roue}"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+    <gazebo reference="amr_roue_${cote}">
+      <mu1>1.0</mu1>
+      <mu2>1.0</mu2>
+      <kp>1e6</kp>
+      <kd>100</kd>
+    </gazebo>
+  </xacro:macro>
+  <xacro:roue cote="gauche" s="1"/>
+  <xacro:roue cote="droite" s="-1"/>
+
+  <gazebo reference="amr_base_link">
+    <mu1>0.0</mu1>
+    <mu2>0.0</mu2>
+  </gazebo>
+
+  <!-- lidar 2D (la tete est dessinee dans le maillage du chassis) -->
+  <link name="amr_lidar"/>
+  <joint name="amr_lidar_joint" type="fixed">
+    <parent link="amr_base_link"/>
+    <child link="amr_lidar"/>
+    <origin xyz="${x_lidar} 0 ${z_lidar}"/>
+  </joint>
+
+  <!-- benne basculante : origine sur l'axe de basculement (arete arriere du fond) ;
+       angle 0 = benne posee, angle negatif = l'avant se leve, la benne se vide vers l'arriere -->
+  <link name="amr_benne">
+    <xacro:maillage nom="amr_benne"/>
+    <collision>
+      <origin xyz="0.260 0 0.003"/>
+      <geometry><box size="0.520 0.400 0.006"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.517 0 0.075"/>
+      <geometry><box size="0.006 0.400 0.150"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.260 0.197 0.075"/>
+      <geometry><box size="0.520 0.006 0.150"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.260 -0.197 0.075"/>
+      <geometry><box size="0.520 0.006 0.150"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.024 0 0.041" rpy="0 -0.5236 0"/>
+      <geometry><box size="0.006 0.400 0.095"/></geometry>
+    </collision>
+    <xacro:inertie_boite m="${m_benne}" x="0.52" y="0.40" z="0.15" cx="0.26" cz="0.06"/>
+  </link>
+  <joint name="amr_benne_joint" type="revolute">
+    <parent link="amr_base_link"/>
+    <child link="amr_benne"/>
+    <origin xyz="-0.300 0 0.320"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.0" upper="0.0" effort="500" velocity="2.0"/>
+    <dynamics damping="5.0" friction="40.0"/>
+  </joint>
+  <gazebo reference="amr_benne">
+    <!-- benne sans gravite et articulation a fort frottement : elle suit l'angle que mission_amr.py envoie
+         25 fois par seconde au plugin joint_pose_trajectory (une benne cinematique bloquerait le robot) -->
+    <turnGravityOff>true</turnGravityOff>
+    <mu1>0.6</mu1>
+    <mu2>0.6</mu2>
+  </gazebo>
+
+  <!-- ==================================================================== plugins Gazebo -->
+  <gazebo>
+    <!-- conduite differentielle : /amr/cmd_vel -> roues ; odometrie des roues /amr/odom et TF amr_odom -> amr_base_footprint -->
+    <plugin name="amr_conduite" filename="libgazebo_ros_diff_drive.so">
+      <ros><namespace>/amr</namespace></ros>
+      <update_rate>50</update_rate>
+      <left_joint>amr_roue_gauche_joint</left_joint>
+      <right_joint>amr_roue_droite_joint</right_joint>
+      <wheel_separation>${2*y_roue}</wheel_separation>
+      <wheel_diameter>${2*r_roue}</wheel_diameter>
+      <max_wheel_torque>60</max_wheel_torque>
+      <max_wheel_acceleration>3.0</max_wheel_acceleration>
+      <publish_odom>true</publish_odom>
+      <publish_odom_tf>true</publish_odom_tf>
+      <publish_wheel_tf>false</publish_wheel_tf>
+      <odometry_frame>amr_odom</odometry_frame>
+      <robot_base_frame>amr_base_footprint</robot_base_frame>
+      <odometry_source>0</odometry_source>
+    </plugin>
+    <!-- angles des roues et de la benne -> /amr/joint_states (pour robot_state_publisher) -->
+    <plugin name="amr_etat_articulations" filename="libgazebo_ros_joint_state_publisher.so">
+      <ros><namespace>/amr</namespace></ros>
+      <update_rate>20</update_rate>
+      <joint_name>amr_roue_gauche_joint</joint_name>
+      <joint_name>amr_roue_droite_joint</joint_name>
+      <joint_name>amr_benne_joint</joint_name>
+    </plugin>
+    <!-- basculement de la benne : mission_amr.py publie une trajectoire sur /amr/set_joint_trajectory -->
+    <plugin name="amr_benne_trajectoire" filename="libgazebo_ros_joint_pose_trajectory.so">
+      <ros><namespace>/amr</namespace></ros>
+      <update_rate>40</update_rate>
+    </plugin>
+  </gazebo>
+
+  <gazebo reference="amr_lidar">
+    <sensor name="amr_lidar" type="ray">
+      <always_on>true</always_on>
+      <update_rate>10</update_rate>
+      <visualize>false</visualize>
+      <ray>
+        <scan>
+          <horizontal>
+            <samples>360</samples>
+            <resolution>1</resolution>
+            <min_angle>-1.6581</min_angle>
+            <max_angle>1.6581</max_angle>
+          </horizontal>
+        </scan>
+        <range>
+          <min>0.10</min>
+          <max>12.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.01</stddev>
+        </noise>
+      </ray>
+      <plugin name="amr_lidar_plugin" filename="libgazebo_ros_ray_sensor.so">
+        <ros>
+          <namespace>/amr</namespace>
+          <remapping>~/out:=scan</remapping>
+        </ros>
+        <output_type>sensor_msgs/LaserScan</output_type>
+        <frame_name>amr_lidar</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+</robot>

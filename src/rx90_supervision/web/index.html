@@ -151,6 +151,34 @@
   .legende i.p { width: 18px; height: 0; border: 0; border-top: 1.5px dashed #16212C; border-radius: 0; vertical-align: 4px; }
   .legende i.k { width: 0; height: 12px; border: 0; border-left: 1.5px solid var(--defaut); border-radius: 0; }
 
+  /* ---------------------------------------------------------------- onglet robot mobile (J13) */
+  :root { --mobile: #C46A12; --lidar: #E0368C; --chemin: #2F55C4; }
+  .plan-grille { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px 24px; align-items: start; }
+  figure.plan { margin: 0; background: #fff; outline: 1px solid var(--trait); }
+  figure.plan svg { display: block; width: 100%; height: auto; }
+  .plan .lidar { fill: var(--lidar); }
+  .plan .chemin { fill: none; stroke: var(--chemin); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 10 6; }
+  .plan .amr { fill: var(--mobile); stroke: #fff; stroke-width: 3; }
+  .plan .nez { fill: #fff; }
+  .plan .vrai { fill: none; stroke: #16212C; stroke-width: 2; stroke-dasharray: 4 3; }
+  .plan .poste { fill: #fff; stroke: #16212C; stroke-width: 2; }
+  .plan text { font: 600 22px var(--etiquette); fill: var(--encre); paint-order: stroke; stroke: #fff; stroke-width: 5px; }
+  ol.mission { list-style: none; margin: 0 0 14px; padding: 0; }
+  ol.mission li { padding: 5px 0 5px 10px; border-left: 3px solid var(--trait);
+                  color: var(--encre-2); }
+  ol.mission li.fait { color: var(--encre); }
+  ol.mission li.actif { border-left-color: var(--mobile); background: rgba(196, 106, 18, .10); color: var(--encre); font-weight: 600; }
+  .compteurs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 22px; margin: 0; }
+  .compteurs dt { color: var(--encre-2); }
+  .compteurs dd { margin: 0; font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--mobile); }
+  .compteurs dd small { font-size: 15px; font-weight: 500; color: var(--encre-2); }
+  .jauge { height: 10px; margin-top: 4px; background: var(--trait); }
+  .jauge > i { display: block; height: 100%; width: 0; background: var(--mobile); transition: width .4s; }
+  .legende i.l { width: 7px; height: 7px; border: 0; background: var(--lidar); }
+  .legende i.h { width: 18px; height: 0; border: 0; border-top: 3px dashed var(--chemin); border-radius: 0; vertical-align: 4px; }
+  .legende i.a { width: 14px; height: 10px; border: 0; border-radius: 1px; background: var(--mobile); }
+  @media (max-width: 760px) { .plan-grille { grid-template-columns: minmax(0, 1fr); } }
+
   @media (max-width: 760px) {
     .deux { grid-template-columns: minmax(0, 1fr); }
   }
@@ -170,6 +198,7 @@
   <div class="onglets" role="tablist">
     <button role="tab" id="t-camera" aria-controls="onglet-camera" aria-selected="true">Caméra</button>
     <button role="tab" id="t-robot" aria-controls="onglet-robot" aria-selected="false">Robot : MGI et trajectoires</button>
+    <button role="tab" id="t-mobile" aria-controls="onglet-mobile" aria-selected="false">Robot mobile : recyclage</button>
   </div>
 </header>
 
@@ -338,6 +367,67 @@
   </section>
 </main>
 
+<main id="onglet-mobile" role="tabpanel" aria-labelledby="t-mobile" hidden>
+  <section>
+    <h2>Où il est</h2>
+    <p class="chapeau">La carte de Nav2, générée avec le monde. Le robot est placé là où AMCL l'estime, à partir de son
+      lidar ; le pointillé noir est sa position vraie dans Gazebo.</p>
+    <div class="plan-grille">
+      <figure class="plan"><svg id="m-plan" viewBox="0 0 760 750" role="img" aria-label="Carte de la ligne et position du robot mobile">
+        <image id="m-carte" href="/carte.png" preserveAspectRatio="none"></image>
+        <g id="m-postes"></g>
+        <polyline id="m-chemin" class="chemin" points=""></polyline>
+        <g id="m-lidar"></g>
+        <rect id="m-vrai" class="vrai" x="-33" y="-24" width="66" height="48" visibility="hidden"></rect>
+        <g id="m-amr" visibility="hidden">
+          <rect class="amr" x="-33" y="-24" width="66" height="48" rx="6"></rect>
+          <polygon class="nez" points="30,0 16,-10 16,10"></polygon>
+        </g>
+      </svg></figure>
+      <div>
+        <h3 style="margin: 0 0 6px; font-size: 16px">Sa mission</h3>
+        <ol class="mission" id="m-mission">
+          <li data-e="à la borne">À sa borne : attend que le bac contienne <span id="m-seuil">5</span> pièces</li>
+          <li data-e="vers le bac">Va au bac des rebuts (Nav2)</li>
+          <li data-e="attente du RX90">Attend que le RX90 soit libre</li>
+          <li data-e="vidage du bac">Le bac bascule dans sa benne</li>
+          <li data-e="recul vers le broyeur">Recule jusqu'au broyeur</li>
+          <li data-e="déchargement">Bascule sa benne dans la trémie</li>
+          <li data-e="retour à la borne">Retourne à sa borne</li>
+        </ol>
+        <dl class="fiche">
+          <dt>Destination</dt><dd id="m-dest">–</dd>
+          <dt>Distance restante</dt><dd id="m-reste">–</dd>
+          <dt>Récupérations</dt><dd id="m-recup">–</dd>
+          <dt>AMCL</dt><dd id="m-amcl">–</dd>
+          <dt>Position vraie</dt><dd id="m-vraie">–</dd>
+          <dt>Écart de localisation</dt><dd id="m-ecart">–</dd>
+        </dl>
+      </div>
+    </div>
+    <p class="legende">
+      <span><i class="a"></i>robot mobile (estimé par AMCL)</span>
+      <span><i class="l"></i>points du lidar</span>
+      <span><i class="h"></i>chemin calculé par Nav2</span>
+    </p>
+  </section>
+
+  <section>
+    <h2>Recyclage des rebuts</h2>
+    <p class="chapeau">Les pièces défectueuses retirées par le RX90 sont broyées : les granulés repartent vers la trémie
+      de la presse.</p>
+    <dl class="compteurs">
+      <div><dt>Pièces broyées</dt><dd id="m-broyees">0</dd></div>
+      <div><dt>Matière récupérée</dt><dd id="m-masse">0 <small>g</small></dd></div>
+      <div><dt>Missions</dt><dd id="m-missions">0</dd></div>
+      <div><dt>Distance parcourue</dt><dd id="m-distance">0 <small>m</small></dd></div>
+      <div><dt>Durée d'une mission</dt><dd id="m-duree">– </dd></div>
+      <div><dt>Bac des rebuts</dt><dd id="m-bac">0</dd><div class="jauge"><i id="m-jauge"></i></div></div>
+    </dl>
+    <p class="note" id="m-types">Par défaut : –</p>
+  </section>
+</main>
+
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -500,7 +590,7 @@ function majTextes(e) {
 }
 
 // ----------------------------------------------------------------- onglets (J11)
-const ONGLETS = { camera: $('t-camera'), robot: $('t-robot') };
+const ONGLETS = { camera: $('t-camera'), robot: $('t-robot'), mobile: $('t-mobile') };
 function montrer(nom) {
   for (const [n, b] of Object.entries(ONGLETS)) {
     const actif = n === nom;
@@ -624,6 +714,75 @@ function dessinerCourbes(maintenant) {
   boite.innerHTML = html;
 }
 
+
+// ----------------------------------------------------------------- onglet robot mobile (J13)
+// plan : 100 px par metre, zone x de -4,6 a 3,0 m et y de -4,5 a 3,0 m (y vers le haut)
+const PX = 100, X0 = -4.6, Y1 = 3.0;
+const sx = x => (x - X0) * PX, sy = y => (Y1 - y) * PX;
+let carteFaite = false, postesFaits = false;
+const ETAPES = ['à la borne', 'vers le bac', 'attente du RX90', 'vidage du bac', 'recul vers le broyeur', 'déchargement',
+                'retour à la borne'];
+function poserRobot(g, x, y, lacet) {
+  g.setAttribute('transform', `translate(${sx(x).toFixed(1)},${sy(y).toFixed(1)}) rotate(${(-lacet * 180 / Math.PI).toFixed(1)})`);
+  g.setAttribute('visibility', 'visible');
+}
+function majMobile(a) {
+  if (!a) return;
+  if (!carteFaite && a.carte) {
+    const c = a.carte, im = $('m-carte');
+    im.setAttribute('x', sx(c.x0)); im.setAttribute('y', sy(c.y0 + c.hauteur * c.resolution));
+    im.setAttribute('width', c.largeur * c.resolution * PX); im.setAttribute('height', c.hauteur * c.resolution * PX);
+    im.setAttribute('href', '/carte.png?' + Date.now());
+    carteFaite = true;
+  }
+  if (!postesFaits && a.destinations) {
+    const g = $('m-postes');
+    const noms = { bac: 'bac des rebuts', broyeur: 'broyeur', borne: 'borne de recharge' };
+    for (const [k, d] of Object.entries(a.destinations)) {
+      el('circle', { cx: sx(d[0]), cy: sy(d[1]), r: 7, class: 'poste' }, g);
+      const dec = { bac: [70, -40], broyeur: [14, 34], borne: [42, 8] }[k] || [14, -12];
+      const t = el('text', { x: sx(d[0]) + dec[0], y: sy(d[1]) + dec[1] }, g);
+      t.textContent = noms[k] || k;
+    }
+    const r = el('text', { x: sx(0.05), y: sy(0.45) }, g); r.textContent = 'RX90';
+    postesFaits = true;
+  }
+  $('m-seuil').textContent = a.seuil;
+  if (a.pose) poserRobot($('m-amr'), ...a.pose);
+  if (a.localisation) poserRobot($('m-vrai'), ...a.localisation.vrai);
+  $('m-chemin').setAttribute('points', a.navigation ? (a.chemin || []).map(p => `${sx(p[0]).toFixed(1)},${sy(p[1]).toFixed(1)}`).join(' ') : '');
+  const gl = $('m-lidar'); gl.replaceChildren();
+  for (const p of a.scan || []) el('circle', { cx: sx(p[0]).toFixed(1), cy: sy(p[1]).toFixed(1), r: 3.2, class: 'lidar' }, gl);
+  // mission
+  const i = ETAPES.indexOf(a.etat);
+  for (const li of $('m-mission').children) {
+    const k = ETAPES.indexOf(li.dataset.e);
+    li.className = k === i ? 'actif' : (i > 0 && k < i ? 'fait' : '');
+  }
+  const n = a.navigation;
+  const DEST = { bac: 'bac des rebuts', broyeur: 'broyeur', borne: 'borne de recharge' };
+  $('m-dest').textContent = n ? DEST[n.destination] : (a.etat === 'demarrage' ? 'démarrage de Nav2…' : 'à l\'arrêt');
+  $('m-reste').textContent = n && n.distance_restante != null ? `${fr(n.distance_restante)} m` : '–';
+  $('m-recup').textContent = n ? n.recuperations : '–';
+  const L = a.localisation;
+  if (L) {
+    $('m-amcl').textContent = `x ${fr(L.amcl[0])} m, y ${fr(L.amcl[1])} m, ${fr(L.amcl[2] * 180 / Math.PI, 1)}°`;
+    $('m-vraie').textContent = `x ${fr(L.vrai[0])} m, y ${fr(L.vrai[1])} m, ${fr(L.vrai[2] * 180 / Math.PI, 1)}°`;
+    $('m-ecart').textContent = `${fr(L.ecart_cm, 1)} cm et ${fr(Math.abs(L.ecart_deg), 1)}°`;
+  }
+  $('m-broyees').textContent = a.total_broye;
+  $('m-masse').innerHTML = `${Math.round(a.masse_kg * 1000)} <small>g</small>`;
+  $('m-missions').textContent = a.missions;
+  $('m-distance').innerHTML = `${fr(a.distance_m, 1)} <small>m</small>`;
+  $('m-duree').innerHTML = a.duree_moyenne ? `${Math.round(a.duree_moyenne)} <small>s simulées</small>` : '–';
+  $('m-bac').innerHTML = `${a.dans_bac} <small>/ ${a.seuil} pièces</small>`;
+  $('m-jauge').style.width = `${Math.min(100, 100 * a.dans_bac / a.seuil)}%`;
+  const b = a.broyees || {};
+  $('m-types').textContent = 'Par défaut : ' + ['sans_trou', 'ebrechee', 'brulure', 'hors_cote', 'ok']
+    .filter(k => b[k]).map(k => `${NOMS[k]} ${b[k]}`).join(', ') + (a.total_broye ? '' : '–') +
+    (a.perdues ? ` ; ${a.perdues} tombée(s) pendant le trajet` : '');
+}
+
 // ----------------------------------------------------------------- liaison avec le noeud ROS
 const debut = performance.now();
 const flux = new EventSource('/etat');
@@ -648,6 +807,7 @@ flux.onmessage = m => {
   }
   majTextes(e);
   if (e.robot) majRobot(e);
+  if (e.amr && !$('onglet-mobile').hidden) majMobile(e.amr);
 };
 flux.onerror = () => {
   $('liaison').textContent = 'liaison perdue : la simulation tourne-t-elle ?';

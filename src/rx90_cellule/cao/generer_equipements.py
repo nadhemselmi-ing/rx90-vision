@@ -245,6 +245,132 @@ class Presse:
         return P
 
 
+# ================================================================== J13 : broyeur des rebuts
+class Broyeur:
+    """Broyeur (granulateur) a cote de la presse, avec sa tremie de reception basse et son convoyeur incline.
+
+    Le robot mobile recule contre la tremie de reception (bord superieur a 0,30 m) et y bascule sa benne. Les pieces
+    montent par le convoyeur a tasseaux jusqu'a la goulotte du broyeur ; les granules tombent dans le tiroir du bas
+    (fenetre transparente : on voit le niveau monter) et sont aspires vers le chargeur de la presse (tuyau noir).
+    Cotes : broyeur = [x, y] du centre de la tremie de reception dans cellule.yaml ; le convoyeur monte vers -x.
+    """
+
+    def __init__(self, p):
+        self.xh, self.yh = (1000 * v for v in p['broyeur'])
+        self.yc_presse = 1000 * p['y_debut'] - 900
+
+    def cotes(self):
+        """Cotes utiles au monde, a la carte et au robot mobile (m)."""
+        xh, yh = self.xh, self.yh
+        return {'tremie': (xh / 1000, yh / 1000, 0.30), 'bord_tremie_y': (yh + 300) / 1000,
+                'pied_convoyeur': ((xh - 150) / 1000, yh / 1000, 0.16), 'tete_convoyeur': ((xh - 1330) / 1000, yh / 1000, 1.20),
+                'gorge': ((xh - 1520) / 1000, yh / 1000, 1.16), 'tiroir': ((xh - 1950) / 1000, (xh - 1250) / 1000,
+                                                                        (yh - 200) / 1000, (yh + 200) / 1000, 0.09, 0.58),
+                'emprise': ((xh - 2000) / 1000, (xh + 360) / 1000, (yh - 420) / 1000, (yh + 310) / 1000)}
+
+    def tremie(self):
+        xh, yh = self.xh, self.yh
+        P = []
+        h, e = 300, 6
+        # caisson inferieur et parois evasees
+        P.append((Box(xh - 200, xh + 200, yh - 160, yh + 160, 40, 140), ACIER_FONCE))
+        import cadquery as cq
+        for (dx, dy, ang, ax) in ((-1, 0, -25, 'y'), (1, 0, 25, 'y'), (0, -1, 25, 'x'), (0, 1, -25, 'x')):
+            if ax == 'y':
+                plaque = Box(-e / 2, e / 2, -205, 205, 0, 200)
+                plaque = plaque.rotate(cq.Vector(0, 0, 0), cq.Vector(0, 1, 0), ang)
+                plaque = plaque.translate(cq.Vector(xh + dx * 245, yh, 120))
+            else:
+                plaque = Box(-250, 250, -e / 2, e / 2, 0, 200)
+                plaque = plaque.rotate(cq.Vector(0, 0, 0), cq.Vector(1, 0, 0), ang)
+                plaque = plaque.translate(cq.Vector(xh, yh + dy * 200, 120))
+            P.append((plaque, INOX))
+        # cadre superieur, bande de signalisation, pieds
+        for (a, b, c, d) in ((xh - 350, xh + 350, yh - 300, yh - 280), (xh - 350, xh + 350, yh + 280, yh + 300),
+                             (xh - 350, xh - 330, yh - 300, yh + 300), (xh + 330, xh + 350, yh - 300, yh + 300)):
+            P.append((Box(a, b, c, d, h - 25, h), ACIER_FONCE))
+        for k in range(7):
+            x = xh - 330 + k * 100
+            P.append((Box(x, x + 50, yh + 300, yh + 302, h - 60, h - 30), JAUNE if k % 2 == 0 else NOIR))
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                P.append((Box(xh + sx * 330 - 15, xh + sx * 330 + 15, yh + sy * 280 - 15, yh + sy * 280 + 15, 0, h - 25),
+                          ACIER_FONCE))
+        return P
+
+    def convoyeur_incline(self):
+        """Convoyeur a tasseaux : du fond de la tremie (x = xh - 150) jusqu'a la goulotte du broyeur."""
+        import cadquery as cq
+        xh, yh = self.xh, self.yh
+        x0, z0 = xh - 150, 160
+        x1, z1 = xh - 1330, 1200
+        L = math.hypot(x1 - x0, z1 - z0)
+        ang = math.degrees(math.atan2(z1 - z0, x0 - x1))             # inclinaison (vers -x)
+
+        def incline(forme):
+            return forme.rotate(cq.Vector(0, 0, 0), cq.Vector(0, 1, 0), ang).translate(cq.Vector(x0, yh, z0))
+        P = [(incline(Box(-L, 0, -130, 130, -8, 0)), BANDE)]
+        for k in range(int(L // 160)):                                  # tasseaux
+            P.append((incline(Box(-60 - k * 160, -52 - k * 160, -125, 125, 0, 40)), BANDE))
+        for s in (-1, 1):                                               # joues laterales
+            P.append((incline(Box(-L, 60, s * 140 - 4, s * 140 + 4, -60, 90)), BLEU))
+        P.append((incline(Box(-L - 40, -L + 40, -150, 150, -70, -10)), ACIER_FONCE))
+        P.append((Cyl(60, (x1 - 40, yh - 220, z1 - 20), (x1 - 40, yh - 150, z1 - 20)), MOTEUR))   # motoreducteur
+        P.append((Cyl(66, (x1 - 40, yh - 250, z1 - 20), (x1 - 40, yh - 220, z1 - 20)), MOTEUR))
+        # pieds
+        for t in (0.35, 0.8):
+            xs, zs = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
+            for s in (-1, 1):
+                P.append((Box(xs - 20, xs + 20, yh + s * 150 - 20, yh + s * 150 + 20, 0, zs - 60), ACIER_FONCE))
+        return P
+
+    def broyeur(self):
+        xh, yh = self.xh, self.yh
+        xa, xb = xh - 1950, xh - 1250
+        P = []
+        # caisson inferieur (tiroir des granules derriere une fenetre)
+        caisson = conge(Box(xa, xb, yh - 300, yh + 300, 60, 700), 12, '|Z')
+        caisson = caisson.cut(Box(xa + 40, xb - 40, yh - 220, yh + 320, 90, 600))
+        P.append((caisson, BLEU))
+        P.append((Box(xa, xb, yh - 300, yh + 300, 0, 60), NOIR))
+        P.append((Box(xa + 40, xb - 40, yh + 296, yh + 300, 585, 600), ACIER_FONCE))            # poignee du tiroir
+        P.append((Box(xa + 250, xb - 250, yh + 300, yh + 325, 620, 645), ACIER_FONCE))
+        # chambre de coupe, moteur et carter de courroie
+        P.append((conge(Box(xa + 80, xb - 80, yh - 240, yh + 240, 700, 1050), 15), GRIS_CLAIR))
+        P.append((Cyl(150, (xa + 350, yh - 240, 880), (xa + 350, yh - 270, 880)), ACIER_FONCE))  # palier du rotor
+        P.append((Cyl(170, (xa + 150, yh - 560, 880), (xa + 560, yh - 560, 880)), MOTEUR))       # moteur
+        for k in range(9):
+            x = xa + 170 + k * 42
+            P.append((Cyl(182, (x, yh - 560, 880), (x + 12, yh - 560, 880)), MOTEUR))
+        P.append((Box(xa + 100, xa + 600, yh - 400, yh - 300, 640, 1120), BLEU))                # carter de courroie
+        P.append((Box(xa + 200, xa + 500, yh - 700, yh - 420, 0, 700), BLEU_FONCE))              # support du moteur
+        # goulotte d'alimentation insonorisee, ouverte vers le convoyeur
+        hotte = conge(Box(xa + 150, xb - 30, yh - 230, yh + 230, 1050, 1400), 10, '|X')
+        hotte = hotte.cut(Box(xa + 170, xb + 10, yh - 210, yh + 210, 1100, 1380))
+        P.append((hotte, GRIS_CLAIR))
+        P.append((Box(xa + 150, xb - 30, yh - 230, yh + 230, 1400, 1420), ACIER_FONCE))
+        # armoire de commande et arret d'urgence
+        P.append((Box(xa - 200, xa, yh - 150, yh + 150, 600, 1100), GRIS_CLAIR))
+        P.append((Box(xa - 202, xa - 200, yh - 110, yh + 110, 900, 1060), (0.15, 0.40, 0.65)))
+        P.append((Cyl(22, (xa - 200, yh + 100, 700), (xa - 215, yh + 100, 700)), ROUGE))
+        P.append((Cyl(30, (xa - 200, yh + 100, 700), (xa - 206, yh + 100, 700)), JAUNE))
+        # aspiration des granules vers le chargeur de la presse
+        r, xp, yp = 28, xa + 120, yh - 200
+        zt = 2700
+        P.append((Cyl(r, (xp, yp, 500), (xp, yp, zt)), NOIR))
+        P.append((Cyl(r, (xp, yp, zt), (xp, self.yc_presse, zt)), NOIR))
+        P.append((Cyl(r, (xp, self.yc_presse, zt), (-750, self.yc_presse, zt)), NOIR))
+        P.append((Cyl(r, (-750, self.yc_presse, zt), (-750, self.yc_presse, 2540)), NOIR))
+        for (x, y) in ((xp, yp), (xp, self.yc_presse), (-750, self.yc_presse)):
+            P.append((Cyl(r + 8, (x, y, zt - 40), (x, y, zt + 40)) if (x, y) != (xp, yp) else
+                      Cyl(r + 8, (x, y, 480), (x, y, 520)), ACIER))
+        P.append((Box(xp - 60, xp + 60, yp - 60, yp + 60, 690, 760), ACIER_FONCE))             # ventilateur d'aspiration
+        return P
+
+    def fixe(self):
+        return self.tremie() + self.convoyeur_incline() + self.broyeur()
+
+
 # ================================================================== convoyeur
 def convoyeur(p):
     x, w, zt = 1000 * p['x_ligne'], 1000 * p['largeur_tapis'], 1000 * p['z_tapis']
@@ -342,7 +468,9 @@ def main():
     exporter(os.path.join(dossier, 'presse_injection', 'meshes', 'presse_bati.dae'), presse.fixe())
     exporter(os.path.join(dossier, 'presse_injection', 'meshes', 'presse_plateau_mobile.dae'), presse.mobile())
     exporter(os.path.join(dossier, 'convoyeur_cao', 'meshes', 'convoyeur.dae'), convoyeur(p))
-    for nom in ('presse_injection', 'convoyeur_cao'):
+    if 'broyeur' in p:                                                          # J13
+        exporter(os.path.join(dossier, 'broyeur', 'meshes', 'broyeur.dae'), Broyeur(p).fixe())
+    for nom in ('presse_injection', 'convoyeur_cao', 'broyeur'):
         with open(os.path.join(dossier, nom, 'model.config'), 'w') as fh:
             fh.write(f'<?xml version="1.0"?>\n<model><name>{nom}</name><version>1.0</version>'
                      f'<sdf version="1.6">model.sdf</sdf><description>Maillages du monde cellule_rx90 (J12)'

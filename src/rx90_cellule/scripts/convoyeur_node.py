@@ -16,7 +16,12 @@
   Pendant ce trajet, sa pose est imposee 30 fois par seconde (gravite coupee) ; elle devient un article du tapis
   quand elle s'y pose.
 
-Entrees : /convoyeur/commande (std_msgs/String) : 'marche' ou 'arret' ; /ventouse/commande (std_msgs/Bool).
+- J13, robot mobile : le contenu du bac des rebuts est publie dans /convoyeur/etat ('bac'). Quand le robot mobile
+  vide le bac, mission_amr.py publie la liste des articles qu'il emporte sur /logistique/retirer_du_bac : ce noeud
+  cesse alors de les suivre (mission_amr.py les deplace, puis les supprime dans le broyeur).
+
+Entrees : /convoyeur/commande (std_msgs/String) : 'marche' ou 'arret' ; /ventouse/commande (std_msgs/Bool) ;
+          /logistique/retirer_du_bac (JSON : liste de noms d'articles).
 Sorties : /convoyeur/articles et /convoyeur/etat (JSON dans un std_msgs/String),
           /cellule/marqueurs (MarkerArray : la ligne et les articles dans RViz).
 """
@@ -121,6 +126,7 @@ class Convoyeur(Node):
 
         self.create_subscription(String, '/convoyeur/commande', self.on_commande, 10)
         self.create_subscription(Bool, '/ventouse/commande', self.on_ventouse, 10)
+        self.create_subscription(String, '/logistique/retirer_du_bac', self.on_retirer_du_bac, 10)
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.pub_articles = self.create_publisher(String, '/convoyeur/articles', 10)
@@ -145,6 +151,13 @@ class Convoyeur(Node):
             self.synchroniser()
 
     # ------------------------------------------------------------------ cycle
+    def on_retirer_du_bac(self, msg):
+        """J13 : le robot mobile emporte ces articles : on ne les suit plus (ils ne sont pas supprimes ici)."""
+        for nom in json.loads(msg.data):
+            if nom in self.bac:
+                self.bac.remove(nom)
+                self.articles.pop(nom, None)
+
     def maintenant(self):
         return self.get_clock().now().nanoseconds * 1e-9
 
@@ -438,7 +451,9 @@ class Convoyeur(Node):
         self.pub_etat.publish(String(data=json.dumps({
             'marche': self.en_marche, 'vitesse': self.p['vitesse'], 'sur_tapis': len(sur_tapis),
             'produits': self.compteurs, 'dans_caisse': len(self.caisse), 'tenu': self.tenu,
-            'bilan_tri': self.bilan})))
+            'bilan_tri': self.bilan,
+            'bac': [{'nom': n, 'type': self.articles[n]['type']} for n in self.bac if n in self.articles],
+            'vers_bac': sum(1 for a in self.articles.values() if a['etat'] == 'chute' and a.get('dest') == 'bac')})))
         self.pub_marq.publish(self.marqueurs(sur_tapis))
 
     def marqueur(self, ns, i, type_, xyz, taille, rgba, lacet=0.0):

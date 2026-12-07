@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tableau de bord de la ligne (J10-J11), deux onglets :
   - Camera : ou est la camera d'inspection, et comment elle juge un article (J10) ;
-  - Robot  : le MGI de chaque prise, la verification par le MGD, les trajectoires articulaires (J11).
+  - Robot  : le MGI de chaque prise, la verification par le MGD, les trajectoires articulaires (J11) ;
+  - Robot mobile : la carte de Nav2, le robot localise par AMCL, son lidar et son chemin, les missions vers
+    le broyeur et le compte des pieces recyclees (J13).
 
     http://localhost:8080
 
@@ -10,6 +12,7 @@ Le noeud rassemble ce que publient les autres noeuds et le sert au navigateur, s
   /etat      flux d'evenements (Server-Sent Events) : un instantane JSON 5 fois par seconde
   /vue       flux video MJPEG de la camera 'spectateur' (vue d'ensemble de la ligne, filmee dans Gazebo)
   /camera    flux video MJPEG de l'image annotee par la vision (ou de l'image brute si la vision ne tourne pas)
+  /carte.png la carte d'occupation de Nav2 (/map), en PNG (J13)
   /polices/  polices de caracteres de la page (Barlow, licence OFL), livrees avec le paquet
 
 Pour dessiner les reperes (camera, champ, distance jusqu'au robot) au bon endroit sur la vue d'ensemble,
@@ -32,7 +35,8 @@ from ament_index_python.packages import get_package_share_directory
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from rclpy.time import Time
-from sensor_msgs.msg import CameraInfo, Image, JointState
+from nav_msgs.msg import OccupancyGrid, Path
+from sensor_msgs.msg import CameraInfo, Image, JointState, LaserScan
 from std_msgs.msg import String
 from tf2_ros import Buffer, TransformListener
 
@@ -121,6 +125,14 @@ class TableauDeBord(Node):
         self.create_subscription(Image, '/camera_inspection/image_raw', lambda m: self.on_image(m, False), derniere)
         self.create_subscription(Image, '/camera_vue/image_raw',
                                  lambda m: self.flux['vue'].recevoir(m, self.verrou), derniere)
+        # J13 : robot mobile
+        self.amr, self.carte, self.carte_png, self.chemin, self.scan = None, None, None, [], []
+        self.create_subscription(String, '/amr/etat', self.on_amr, 10)
+        self.create_subscription(OccupancyGrid, '/map', self.on_carte,
+                                 QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                                            reliability=ReliabilityPolicy.RELIABLE))
+        self.create_subscription(Path, '/plan', self.on_chemin, 10)
+        self.create_subscription(LaserScan, '/amr/scan', self.on_scan, qos_profile_sensor_data)
         self.create_timer(0.2, self.construire)
 
         serveur = ThreadingHTTPServer(('0.0.0.0', self.port), self.gestionnaire())
@@ -204,6 +216,44 @@ class TableauDeBord(Node):
             return                            # la vision tourne : on montre son image annotee
         self.flux['camera'].recevoir(msg, self.verrou, une_sur=2)   # 7 a 8 images/s suffisent au navigateur
 
+    # ------------------------------------------------------------------ J13 : robot mobile
+    def on_amr(self, msg):
+        self.amr = json.loads(msg.data)
+
+    def on_carte(self, msg):
+        """Carte de Nav2 -> PNG (libre clair, occupe fonce, inconnu gris), une fois pour toutes."""
+        w, h = msg.info.width, msg.info.height
+        d = np.array(msg.data, dtype=np.int16).reshape(h, w)
+        img = np.full((h, w), 236, np.uint8)
+        img[d < 0] = 200
+        img[d >= 50] = 52
+        ok, png = cv2.imencode('.png', np.flipud(img))
+        o = msg.info.origin.position
+        with self.verrou:
+            self.carte_png = png.tobytes() if ok else None
+            self.carte = {'x0': o.x, 'y0': o.y, 'resolution': msg.info.resolution, 'largeur': w, 'hauteur': h}
+
+    def on_chemin(self, msg):
+        pts = [(p.pose.position.x, p.pose.position.y) for p in msg.poses]
+        pas = max(1, len(pts) // 80)
+        self.chemin = [[round(x, 3), round(y, 3)] for (x, y) in pts[::pas]] + \
+            ([[round(pts[-1][0], 3), round(pts[-1][1], 3)]] if pts else [])
+
+    def on_scan(self, msg):
+        """Points du lidar dans le repere de la carte (TF map -> amr_lidar au meme instant)."""
+        try:
+            tf = self.tf_buffer.lookup_transform('map', msg.header.frame_id, Time())
+        except Exception:
+            return
+        tr, q = tf.transform.translation, tf.transform.rotation
+        lacet = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+        r = np.array(msg.ranges, dtype=float)
+        a = msg.angle_min + msg.angle_increment * np.arange(len(r)) + lacet
+        ok = np.isfinite(r) & (r > msg.range_min) & (r < msg.range_max)
+        x, y = tr.x + r * np.cos(a), tr.y + r * np.sin(a)
+        idx = np.nonzero(ok)[0][::3]
+        self.scan = [[round(float(x[i]), 2), round(float(y[i]), 2)] for i in idx]
+
     # ------------------------------------------------------------------ instantane envoye au navigateur
     def construire(self):
         t = self.maintenant()
@@ -235,6 +285,9 @@ class TableauDeBord(Node):
             'robot': {'q': [e for e in self.q_historique if e[0] > t - 1.0], 'mgd': self.verification_mgd(),
                       'mgi': self.rapport_mgi, 'phase': self.superviseur.get('phase'),
                       'derniere_prise': self.superviseur.get('derniere_prise')},
+            # J13 : robot mobile
+            'amr': None if self.amr is None else dict(self.amr, chemin=self.chemin, scan=self.scan,
+                                                       carte=self.carte),
         }
         donnees = json.dumps(etat).encode()
         with self.verrou:
@@ -271,6 +324,18 @@ class TableauDeBord(Node):
                 self.send_header('Cache-Control', 'max-age=86400')
                 self.end_headers()
                 self.wfile.write(contenu)
+
+            def image_carte(self):
+                with noeud.verrou:
+                    png = noeud.carte_png
+                if png is None:
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header('Content-Type', 'image/png')
+                self.send_header('Cache-Control', 'no-cache')
+                self.end_headers()
+                self.wfile.write(png)
 
             def evenements(self):
                 self.send_response(200)
@@ -315,6 +380,8 @@ class TableauDeBord(Node):
                         self.evenements()
                     elif chemin in ('/vue', '/camera'):
                         self.video(noeud.flux[chemin[1:]])
+                    elif chemin == '/carte.png':
+                        self.image_carte()
                     elif chemin.startswith('/polices/'):
                         self.police(chemin[len('/polices/'):])
                     else:
