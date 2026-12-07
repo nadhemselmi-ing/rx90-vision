@@ -1,0 +1,16 @@
+# Parametres du controle qualite par vision (J7)
+vision_node:
+  ros__parameters:
+    z_plan: 0.712                 # dessus des articles (tapis 0,70 m + epaisseur 12 mm) : plan de mesure (m)
+    jaune_min: [18, 90, 90]       # seuil HSV bas de la matiere jaune (OpenCV : H 0-180, S et V 0-255)
+    jaune_max: [40, 255, 255]     # seuil HSV haut
+    diametre_nominal: 60.0        # mm
+    tolerance_diametre: 3.5       # mm : en dessous de 56,5 mm -> hors cote
+    trou_aire_min: 40.0           # mm2 : surface visible minimale du trou central
+    trou_decentrage_max: 5.0      # mm : le trou doit etre au centre de la piece
+    brulure_aire_min: 20.0        # mm2 de matiere brulee (brun sature ou tres sombre)
+    eclat_profondeur_min: 2.5     # mm : creux du contour au-dela duquel la piece est ebrechee
+    decalage_mesure_max: 0.10     # m : on ne mesure que les images ou l'article est a moins de 10 cm du centre
+    images_min: 3                 # images completes necessaires pour conclure
+    distance_association: 0.025   # m : une detection appartient a une piste si elle est a moins de 25 mm de sa prediction
+    vitesse_tapis: 0.20           # m/s, remplacee par /convoyeur/etat des qu'il est recu

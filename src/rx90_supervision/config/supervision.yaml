@@ -1,0 +1,20 @@
+# Superviseur du tri (J8). Positions dans le repere 'world' (sol, origine sous l'axe 1), en metres.
+superviseur:
+  ros__parameters:
+    attente: [0.60, -0.30, 0.86]  # position d'attente de l'outil, au-dessus du tapis (15 cm)
+    bac_rebuts: [0.0, -0.68, 0.55] # centre du bac rouge, bord superieur (comme config/cellule.yaml)
+    y_min_prise: -0.45            # zone de prise le long du tapis (atteignable : -0,66 a +0,66 m)
+    y_max_prise: 0.55
+    z_dessus_article: 0.712       # dessus des articles (tapis 0,70 m + 12 mm)
+    hauteur_approche: 0.06        # l'outil arrive 6 cm au-dessus de l'article, puis descend en le suivant
+    hauteur_degagement: 0.10      # remontee apres la prise
+    hauteur_lacher: 0.10          # hauteur de lacher au-dessus du bord du bac
+    t_approche: 1.0               # durees des phases (s)
+    t_descente: 0.35
+    t_prise: 0.2
+    t_montee: 0.35
+    t_transfert: 1.2
+    t_lacher: 0.3
+    t_retour: 1.2
+    marge: 0.3                    # delai minimal entre le calcul et le depart du robot (s)
+    vitesse_tapis: 0.20           # remplacee par /convoyeur/etat

@@ -1,0 +1,161 @@
+<?xml version="1.0"?>
+<!--
+  Modele du robot Staubli RX90 (6R) construit a partir du tableau DHM du DS 2024.
+  Convention de Denavit-Hartenberg modifiee (Khalil) :
+      H(i-1 -> i) = RotX(alpha) . TransX(a) . RotZ(theta) . TransZ(d)
+  En URDF, la partie fixe devient l'<origin> du joint, et la rotation theta = q_i
+  se fait autour de l'axe z local (<axis xyz="0 0 1"/>).
+
+  Aspect : chaque corps est un maillage COLLADA (meshes/*.dae) modelise en CAO (CadQuery)
+  directement dans son repere DHM. Les maillages se placent donc sans <origin>, et les couleurs
+  viennent des materiaux du fichier .dae (pas de <material> ici, ni dans RViz ni dans Gazebo).
+-->
+<robot name="rx90" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ============ 1. Parametres geometriques (en metres) ============ -->
+  <xacro:property name="h0" value="0.42"/>   <!-- hauteur du socle (sol -> repere R0) -->
+  <xacro:property name="d2" value="0.05"/>   <!-- decalage epaule, le long de x1 -->
+  <xacro:property name="d3" value="0.45"/>   <!-- longueur du bras, le long de x2 -->
+  <xacro:property name="r3" value="0.05"/>   <!-- decalage lateral, le long de z3 -->
+  <xacro:property name="r4" value="0.45"/>   <!-- longueur de l'avant-bras, le long de z4 -->
+  <xacro:property name="r7" value="0.10"/>   <!-- centre du poignet -> bout de la ventouse, le long de z7 -->
+  <xacro:property name="h_embase" value="0.50"/>   <!-- J6 : hauteur de l'embase (sol -> dessous du socle) -->
+
+  <!-- ============ 2. Macros ============ -->
+
+  <!-- Un joint DHM : traduit une ligne du tableau (alpha, a, d) en URDF.
+       (a, -d.sin(alpha), d.cos(alpha)) = la 4e colonne de la matrice DHM. -->
+  <xacro:macro name="dh_joint" params="num parent child alpha a d lower upper">
+    <joint name="joint${num}" type="revolute">
+      <parent link="${parent}"/>
+      <child link="${child}"/>
+      <origin xyz="${a} ${-d*sin(alpha)} ${d*cos(alpha)}" rpy="${alpha} 0 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="${lower}" upper="${upper}" effort="150.0" velocity="2.0"/>
+      <dynamics damping="0.5" friction="0.0"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- Inertie d'un cylindre plein (masse m, rayon r, hauteur h), place en (x, y, z) -->
+  <xacro:macro name="inertie_cylindre" params="m r h x:=0 y:=0 z:=0 rpy:='0 0 0'">
+    <inertial>
+      <origin xyz="${x} ${y} ${z}" rpy="${rpy}"/>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(3*r*r+h*h)/12}" ixy="0" ixz="0"
+               iyy="${m*(3*r*r+h*h)/12}" iyz="0" izz="${m*r*r/2}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- L'aspect d'un corps : son maillage, deja exprime dans le repere du corps -->
+  <xacro:macro name="maillage" params="nom">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="file://$(find rx90_description)/meshes/${nom}.dae"/></geometry>
+    </visual>
+  </xacro:macro>
+
+  <!-- ============ 3. Les corps (links) ============ -->
+
+  <!-- Repere du monde : le robot y est fixe (Gazebo) -->
+    <link name="world"/>
+    <joint name="fixation_sol" type="fixed">
+      <parent link="world"/>
+      <child link="embase"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- J6 : embase acier boulonnee au sol. Avec h_embase = 0,50 m, R0 est a 0,92 m du sol
+       et le tapis de la ligne (0,70 m) est dans le plan z = -0,22 m de R0, deja valide au test T7 -->
+  <link name="embase">
+    <xacro:maillage nom="embase"/>
+    <xacro:inertie_cylindre m="80.0" r="0.20" h="${h_embase}" z="${h_embase/2}"/>
+  </link>
+  <joint name="fixation_embase" type="fixed">
+    <parent link="embase"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${h_embase}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Socle pose au sol : pied boulonne, colonne, boitier de connexion -->
+  <link name="base_link">
+    <xacro:maillage nom="base_link"/>
+    <xacro:inertie_cylindre m="20.0" r="0.12" h="${h0}" z="${h0/2}"/>
+  </link>
+
+  <!-- R0 : repere de reference du tableau DHM (en haut du socle) -->
+  <link name="link0">
+    <!-- R0 sans matiere : masse minuscule, sinon sdformat 9.7 supprime tout le bras -->
+    <xacro:inertie_cylindre m="0.001" r="0.01" h="0.01"/>
+  </link>
+  <joint name="socle" type="fixed">
+    <parent link="base_link"/>
+    <child link="link0"/>
+    <origin xyz="0 0 ${h0}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- C1 : tourelle + tambour d'epaule (axe 2) et son moteur -->
+  <link name="link1">
+    <xacro:maillage nom="link1"/>
+    <xacro:inertie_cylindre m="6.0" r="0.09" h="0.10"/>
+  </link>
+
+  <!-- C2 : le bras (d3), sur le cote de l'epaule ; moteur de l'axe 3 au coude -->
+  <link name="link2">
+    <xacro:maillage nom="link2"/>
+    <xacro:inertie_cylindre m="8.0" r="0.055" h="${d3}" x="${d3/2}" rpy="0 ${pi/2} 0"/>
+  </link>
+
+  <!-- C3 : coude + avant-bras (r4, le long de -y3) -->
+  <link name="link3">
+    <xacro:maillage nom="link3"/>
+    <xacro:inertie_cylindre m="5.0" r="0.045" h="${r4}" y="${-r4/2}" rpy="${pi/2} 0 0"/>
+  </link>
+
+  <!-- C4, C5, C6 : le poignet rotule (axes 4, 5, 6 concourants) -->
+  <link name="link4">   <!-- bout de l'avant-bras + chape -->
+    <xacro:maillage nom="link4"/>
+    <xacro:inertie_cylindre m="1.5" r="0.045" h="0.06"/>
+  </link>
+  <link name="link5">   <!-- rotule entre les flasques de la chape -->
+    <xacro:maillage nom="link5"/>
+    <xacro:inertie_cylindre m="1.0" r="0.05" h="0.10"/>
+  </link>
+  <link name="link6">   <!-- bride de fixation de l'outil -->
+    <xacro:maillage nom="link6"/>
+    <xacro:inertie_cylindre m="0.5" r="0.03" h="${r7}" z="${r7/2}"/>
+  </link>
+
+  <!-- R7 : repere de l'outil = bout de la ventouse (z7 = axe d'approche) -->
+  <link name="tool0">
+    <xacro:maillage nom="tool0"/>
+    <xacro:inertie_cylindre m="0.001" r="0.01" h="0.01"/>
+  </link>
+
+  <!-- ============ 4. Les articulations = les lignes du tableau DHM ============ -->
+  <!--  i |  alpha(i-1) | a(i-1) | theta(i) | d(i)  -->
+  <!--  1 |      0      |   0    |    q1    |  0    -->
+  <!--  2 |    -pi/2    |   d2   |    q2    |  0    -->
+  <!--  3 |      0      |   d3   |    q3    |  r3   -->
+  <!--  4 |    +pi/2    |   0    |    q4    |  r4   -->
+  <!--  5 |    -pi/2    |   0    |    q5    |  0    -->
+  <!--  6 |    +pi/2    |   0    |    q6    |  0    -->
+  <!--  7 |      0      |   0    |    0     |  r7   -->
+  <!-- Butees : celles du RX90 reel, recentrees sur le zero du DS pour q2 et q3 -->
+
+  <xacro:dh_joint num="1" parent="link0" child="link1" alpha="0"        a="0"     d="0"     lower="-2.79" upper="2.79"/>
+  <xacro:dh_joint num="2" parent="link1" child="link2" alpha="${-pi/2}" a="${d2}" d="0"     lower="-3.97" upper="0.83"/>
+  <xacro:dh_joint num="3" parent="link2" child="link3" alpha="0"        a="${d3}" d="${r3}" lower="-0.92" upper="4.06"/>
+  <xacro:dh_joint num="4" parent="link3" child="link4" alpha="${pi/2}"  a="0"     d="${r4}" lower="-4.71" upper="4.71"/>
+  <xacro:dh_joint num="5" parent="link4" child="link5" alpha="${-pi/2}" a="0"     d="0"     lower="-1.83" upper="2.09"/>
+  <xacro:dh_joint num="6" parent="link5" child="link6" alpha="${pi/2}"  a="0"     d="0"     lower="-4.71" upper="4.71"/>
+
+  <joint name="joint7" type="fixed">
+    <parent link="link6"/>
+    <child link="tool0"/>
+    <origin xyz="0 0 ${r7}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ============ 5. Simulation : ros2_control + Gazebo ============ -->
+  <xacro:include filename="$(find rx90_description)/urdf/rx90.gazebo.xacro"/>
+
+</robot>

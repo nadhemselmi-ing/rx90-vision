@@ -1,0 +1,37 @@
+<?xml version="1.0"?>
+<!-- Partie simulation du RX90 : interface ros2_control et plugin Gazebo -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ===== ros2_control : chaque articulation est commandee en position ===== -->
+  <ros2_control name="RX90_Gazebo" type="system">
+    <hardware>
+      <plugin>gazebo_ros2_control/GazeboSystem</plugin>
+    </hardware>
+    <xacro:macro name="articulation_commandee" params="nom">
+      <joint name="${nom}">
+        <command_interface name="position"/>
+        <state_interface name="position">
+          <param name="initial_value">0.0</param>
+        </state_interface>
+        <state_interface name="velocity"/>
+      </joint>
+    </xacro:macro>
+    <xacro:articulation_commandee nom="joint1"/>
+    <xacro:articulation_commandee nom="joint2"/>
+    <xacro:articulation_commandee nom="joint3"/>
+    <xacro:articulation_commandee nom="joint4"/>
+    <xacro:articulation_commandee nom="joint5"/>
+    <xacro:articulation_commandee nom="joint6"/>
+  </ros2_control>
+
+  <!-- ===== Plugin Gazebo : charge le gestionnaire de controleurs ===== -->
+  <gazebo>
+    <plugin filename="libgazebo_ros2_control.so" name="gazebo_ros2_control">
+      <parameters>$(find rx90_description)/config/controllers.yaml</parameters>
+    </plugin>
+  </gazebo>
+
+  <!-- Couleurs : plus de <gazebo reference> ici. Gazebo, comme RViz, utilise les materiaux
+       des maillages (blanc casse, graphite, aluminium, noir). -->
+
+</robot>

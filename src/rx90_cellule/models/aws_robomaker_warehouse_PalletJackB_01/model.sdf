@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!-- Modele de l'entrepot AWS RoboMaker (licence MIT-0, voir ../LICENCE_AWS_ROBOMAKER.txt), visuel seul -->
+<sdf version="1.6">
+  <model name="aws_robomaker_warehouse_PalletJackB_01">
+    <static>true</static>
+    <link name="link">
+      <visual name="visual">
+        <geometry><mesh><uri>model://aws_robomaker_warehouse_PalletJackB_01/meshes/aws_robomaker_warehouse_PalletJackB_01_visual.DAE</uri></mesh></geometry>
+      </visual>
+    </link>
+  </model>
+</sdf>

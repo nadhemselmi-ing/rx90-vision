@@ -1,0 +1,96 @@
+{
+  "version": "2.0.0",
+  "options": {
+    "cwd": "${workspaceFolder}",
+    "shell": {
+      "executable": "/bin/bash",
+      "args": [
+        "-c"
+      ]
+    }
+  },
+  "tasks": [
+    {
+      "label": "colcon build",
+      "type": "shell",
+      "command": "source /opt/ros/humble/setup.bash && colcon build --symlink-install",
+      "problemMatcher": [],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "RX90 : MGI (RViz + clic)",
+      "type": "shell",
+      "command": "source install/setup.bash && ros2 launch rx90_description mgi.launch.py",
+      "problemMatcher": []
+    },
+    {
+      "label": "RX90 : affichage avec curseurs",
+      "type": "shell",
+      "command": "source install/setup.bash && ros2 launch rx90_description display.launch.py gui:=true",
+      "problemMatcher": []
+    },
+    {
+      "label": "RX90 : Gazebo (J5 partie 1)",
+      "type": "shell",
+      "command": "source install/setup.bash && ros2 launch rx90_description gazebo.launch.py rviz:=true",
+      "problemMatcher": []
+    },
+    {
+      "label": "RX90 : MGI dans Gazebo (J5 partie 2)",
+      "type": "shell",
+      "command": "source install/setup.bash && ros2 launch rx90_description mgi_gazebo.launch.py",
+      "problemMatcher": []
+    },
+    {
+      "label": "Courbe ecart MGD (rqt_plot)",
+      "type": "shell",
+      "command": "source install/setup.bash && ros2 run rqt_plot rqt_plot /fk/erreur_mm/data",
+      "problemMatcher": []
+    },
+    {
+      "label": "rqt_graph",
+      "type": "shell",
+      "command": "source install/setup.bash && ros2 run rqt_graph rqt_graph",
+      "problemMatcher": []
+    },
+    {
+      "label": "RX90 : ligne de production (J6)",
+      "type": "shell",
+      "command": "source install/setup.bash && ros2 launch rx90_cellule cellule.launch.py",
+      "problemMatcher": []
+    },
+    {
+      "label": "Tapis : arret",
+      "type": "shell",
+      "command": "source install/setup.bash && ros2 topic pub -t 3 /convoyeur/commande std_msgs/msg/String \"{data: arret}\"",
+      "problemMatcher": []
+    },
+    {
+      "label": "Tapis : marche",
+      "type": "shell",
+      "command": "source install/setup.bash && ros2 topic pub -t 3 /convoyeur/commande std_msgs/msg/String \"{data: marche}\"",
+      "problemMatcher": []
+    },
+    {
+      "label": "Arreter la simulation",
+      "type": "shell",
+      "command": "pkill -f gzserver; pkill -f gzclient; pkill -f convoyeur_node; pkill -f robot_state_publisher; pkill -f ik_node; pkill -f fk_node; pkill -f rviz2; echo simulation arretee",
+      "problemMatcher": []
+    },
+        {
+      "label": "RX90 : vision (J7)",
+      "type": "shell",
+      "command": "source install/setup.bash && ros2 launch rx90_vision vision.launch.py",
+      "problemMatcher": []
+    },
+    {
+      "label": "RX90 : tri automatique (J8)",
+      "type": "shell",
+      "command": "source install/setup.bash && ros2 launch rx90_supervision tri.launch.py",
+      "problemMatcher": []
+    }
+  ]
+}

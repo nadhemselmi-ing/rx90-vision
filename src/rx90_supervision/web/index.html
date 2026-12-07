@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tableau de bord RX90</title>
+<style>
+  @font-face { font-family: 'Barlow'; font-weight: 400; font-display: swap; src: url('/polices/barlow-latin-400-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'Barlow'; font-weight: 500; font-display: swap; src: url('/polices/barlow-latin-500-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'Barlow'; font-weight: 600; font-display: swap; src: url('/polices/barlow-latin-600-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'Barlow Semi Condensed'; font-weight: 500; font-display: swap; src: url('/polices/barlow-semi-condensed-latin-500-normal.woff2') format('woff2'); }
+  @font-face { font-family: 'Barlow Semi Condensed'; font-weight: 600; font-display: swap; src: url('/polices/barlow-semi-condensed-latin-600-normal.woff2') format('woff2'); }
+
+  :root {
+    color-scheme: light;
+    --fond: #E4E9ED;          /* proche du ciel de Gazebo : les deux fenetres vont ensemble */
+    --encre: #16212C;
+    --encre-2: #4C5B69;
+    --trait: #C3CDD5;
+    --optique: #0A8F9E;       /* tout ce qui appartient a la camera */
+    --optique-vif: #19C6D6;   /* la meme couleur, dessinee sur l'image */
+    --defaut: #CF2537;
+    --conforme: #1F8F55;
+    --texte: 'Barlow', 'Ubuntu', 'DejaVu Sans', sans-serif;
+    --etiquette: 'Barlow Semi Condensed', 'Ubuntu Condensed', 'Barlow', 'Ubuntu', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--fond); color: var(--encre); font: 400 15px/1.45 var(--texte); }
+
+  header.barre { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px;
+                 max-width: 1000px; margin: 0 auto; padding: 12px 20px 10px; }
+  h1 { margin: 0; font-size: 21px; font-weight: 600; }
+  h1 small { margin-left: 8px; font-size: 15px; font-weight: 400; color: var(--encre-2); }
+  #liaison { margin: 0; font-size: 14px; color: var(--encre-2); font-variant-numeric: tabular-nums; }
+  #liaison::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%;
+                     background: #9AA6B1; vertical-align: 1px; }
+  #liaison.direct::before { background: var(--conforme); }
+  #liaison.coupee { color: var(--defaut); }
+  #liaison.coupee::before { background: var(--defaut); }
+
+  main { max-width: 1000px; margin: 0 auto; padding: 0 20px 36px; }
+  section { padding-top: 14px; }
+  section + section { margin-top: 22px; border-top: 1px solid var(--trait); }
+  h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+  .chapeau { margin: 0 0 10px; max-width: 68ch; color: var(--encre-2); }
+
+  /* ---------------------------------------------------------------- vue d'ensemble annotee */
+  figure.vue { position: relative; margin: 0; aspect-ratio: 16 / 9; background: #39424B; overflow: hidden; }
+  figure.vue > img, figure.vue > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  figure.vue > svg { pointer-events: none; }
+  .halo { fill: none; stroke: rgba(255, 255, 255, .85); stroke-linecap: round; stroke-linejoin: round; }
+  .optique { fill: none; stroke: var(--optique-vif); stroke-linecap: round; stroke-linejoin: round; }
+  #champ { fill: var(--optique-vif); fill-opacity: .20; transition: fill-opacity .25s; }
+  #champ.actif { fill-opacity: .42; }
+  .renvoi { stroke: rgba(22, 33, 44, .75); stroke-width: 1.2; fill: none; }
+  .cote { stroke: #16212C; stroke-width: 1.6; fill: none; }
+  .rappel { stroke: #16212C; stroke-width: 1.2; stroke-dasharray: 4 4; fill: none; }
+  .fleche { fill: #fff; stroke: #16212C; stroke-width: 1; }
+  .anneau { fill: none; stroke-width: 2.4; }
+  .anneau.conforme { stroke: #2BD07A; }
+  .anneau.defaut { stroke: #FF3B4E; stroke-width: 3; }
+
+  .etiquette { position: absolute; transform: translate(-50%, -100%); padding: 3px 9px 4px 8px;
+               background: rgba(255, 255, 255, .94); border-left: 3px solid var(--optique);
+               box-shadow: 0 1px 3px rgba(0, 0, 0, .28); font: 500 14px/1.2 var(--etiquette); white-space: nowrap; }
+  .etiquette b { display: block; font-weight: 600; }
+  .etiquette span { color: var(--encre-2); }
+  .etiquette.neutre { border-left-color: #6A7683; }
+  .etiquette.dessous { transform: translate(-50%, 0); }
+  .etiquette.gauche { transform: translate(0, -100%); }
+  .absent { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; color: #E8EDF1;
+            text-align: center; }
+
+  .legende { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0 0; font-size: 14px; color: var(--encre-2); }
+  .legende i { display: inline-block; width: 13px; height: 9px; margin-right: 6px; border-radius: 50%;
+               border: 2.4px solid; vertical-align: -1px; }
+  .legende i.c { border-color: var(--conforme); }
+  .legende i.d { border-color: var(--defaut); }
+  .legende i.f { border-radius: 0; border-width: 1.5px; border-color: var(--optique); background: rgba(25, 198, 214, .3); }
+
+  /* ---------------------------------------------------------------- image de la camera + fiche */
+  .deux { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px 22px; align-items: start; }
+  figure.camera { position: relative; margin: 0; aspect-ratio: 4 / 3; background: #2A3037;
+                  outline: 3px solid var(--optique); outline-offset: -3px; }
+  figure.camera img { width: 100%; height: 100%; display: block; }
+  dl.fiche { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 16px; margin: 0; }
+  dl.fiche dt { color: var(--encre-2); }
+  dl.fiche dd { margin: 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .pourquoi { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--trait); }
+
+  /* ---------------------------------------------------------------- les 5 etapes */
+  #dernier { margin: 0 0 6px; }
+  .verdict { display: inline-block; padding: 0 7px; color: #fff; font-weight: 600; background: var(--conforme); }
+  .verdict.defaut { background: var(--defaut); }
+  ol.etapes { list-style: none; margin: 0; padding: 0; counter-reset: etape; }
+  ol.etapes > li { display: grid; grid-template-columns: 30px minmax(0, 1.25fr) minmax(0, 1fr); gap: 2px 16px;
+                   padding: 11px 0; border-top: 1px solid var(--trait); counter-increment: etape; }
+  ol.etapes > li::before { content: counter(etape); color: var(--optique); font-size: 24px; font-weight: 600;
+                           line-height: 1; }
+  ol.etapes h3 { margin: 0 0 2px; font-size: 16px; font-weight: 600; }
+  ol.etapes p { margin: 0; color: var(--encre-2); }
+  .valeurs > div { display: flex; justify-content: space-between; gap: 12px; padding: 1px 0; }
+  .valeurs span { color: var(--encre-2); }
+  .valeurs b { font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+  .regle { padding: 1px 6px; border-left: 3px solid transparent; color: var(--encre-2); font-variant-numeric: tabular-nums; }
+  .regle.active { border-left-color: var(--defaut); background: rgba(207, 37, 55, .10); color: var(--encre); font-weight: 600; }
+  .regle.active.ok { border-left-color: var(--conforme); background: rgba(31, 143, 85, .12); }
+
+  /* ---------------------------------------------------------------- onglets (J11) */
+  .onglets { display: flex; flex-basis: 100%; gap: 2px; margin: 4px 0 -10px -14px; padding: 0; }
+  .onglets button { padding: 6px 14px 7px; border: 0; border-bottom: 3px solid transparent; background: none;
+                    color: var(--encre-2); font: 500 16px/1.2 var(--texte); cursor: pointer; }
+  .onglets button[aria-selected="true"] { color: var(--encre); font-weight: 600; border-bottom-color: var(--encre); }
+  .onglets button:focus-visible { outline: 2px solid var(--optique); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  /* ---------------------------------------------------------------- onglet robot */
+  :root { --robot: #2F55C4; --robot-clair: rgba(47, 85, 196, .10); }
+  .etat-robot { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 0; }
+  .etat-robot div { display: flex; gap: 8px; align-items: baseline; }
+  .etat-robot dt { color: var(--encre-2); }
+  .etat-robot dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .donnees { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0 0 12px; }
+  .donnees dt { color: var(--encre-2); }
+  .donnees dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .defile { overflow-x: auto; }
+  table.solutions { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+  table.solutions th { padding: 4px 6px; color: var(--encre-2); font-weight: 500; text-align: right;
+                       border-bottom: 1px solid var(--encre-2); white-space: nowrap; }
+  table.solutions th.g, table.solutions td.g { text-align: left; }
+  table.solutions td { padding: 3px 6px; text-align: right; border-bottom: 1px solid var(--trait); white-space: nowrap; }
+  table.solutions tr.retenue td { background: var(--robot-clair); font-weight: 600; }
+  table.solutions tr.retenue td:first-child { box-shadow: inset 3px 0 var(--robot); }
+  table.solutions tr.exclue td { color: #8A97A3; }
+  table.solutions td.hors { color: var(--defaut); font-weight: 600; }
+  .note { margin: 8px 0 0; color: var(--encre-2); max-width: 75ch; }
+  .verif { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px 28px; }
+  .verif h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+  .grand { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--robot); }
+  .courbes svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .courbes .axe { stroke: var(--trait); stroke-width: 1; }
+  .courbes .mesure { fill: none; stroke: var(--robot); stroke-width: 2; }
+  .courbes .prevue { fill: none; stroke: #16212C; stroke-width: 1.2; stroke-dasharray: 4 3; opacity: .55; }
+  .courbes .bande { fill: #16212C; opacity: .05; }
+  .courbes .contact { stroke: var(--defaut); stroke-width: 1.2; }
+  .courbes .maintenant { stroke: #16212C; stroke-width: 1; opacity: .4; }
+  .courbes text { font: 500 12px var(--etiquette); fill: var(--encre-2); }
+  .courbes text.nom { font: 600 13px var(--texte); fill: var(--encre); }
+  .legende i.m { width: 18px; height: 0; border: 0; border-top: 2px solid var(--robot); border-radius: 0; vertical-align: 4px; }
+  .legende i.p { width: 18px; height: 0; border: 0; border-top: 1.5px dashed #16212C; border-radius: 0; vertical-align: 4px; }
+  .legende i.k { width: 0; height: 12px; border: 0; border-left: 1.5px solid var(--defaut); border-radius: 0; }
+
+  @media (max-width: 760px) {
+    .deux { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 640px) {
+    header.barre, main { padding-left: 16px; padding-right: 16px; }
+    ol.etapes > li { grid-template-columns: 26px minmax(0, 1fr); }
+    ol.etapes .valeurs, ol.etapes .regles { grid-column: 2; margin-top: 6px; }
+    .etiquette { font-size: 12px; padding: 2px 6px 3px 6px; }
+    .etiquette span { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="barre">
+  <h1>Tableau de bord <small>ligne de tri RX90</small></h1>
+  <p id="liaison">connexion à la simulation…</p>
+  <div class="onglets" role="tablist">
+    <button role="tab" id="t-camera" aria-controls="onglet-camera" aria-selected="true">Caméra</button>
+    <button role="tab" id="t-robot" aria-controls="onglet-robot" aria-selected="false">Robot : MGI et trajectoires</button>
+  </div>
+</header>
+
+<main id="onglet-camera" role="tabpanel" aria-labelledby="t-camera">
+  <section>
+    <h2>Où elle est</h2>
+    <p class="chapeau">Fixée sous le toit du tunnel d'inspection, en amont du robot : chaque article est jugé avant
+      d'arriver au RX90.</p>
+    <figure class="vue" id="fig-vue">
+      <img id="img-vue" src="/vue" alt="Vue d'ensemble de la ligne, filmée en direct dans Gazebo">
+      <svg id="calque" viewBox="0 0 960 540" preserveAspectRatio="none" aria-hidden="true">
+        <g id="statique"></g>
+        <g id="anneaux"></g>
+      </svg>
+    </figure>
+    <p class="legende">
+      <span><i class="f"></i>zone filmée par la caméra</span>
+      <span><i class="c"></i>article jugé conforme</span>
+      <span><i class="d"></i>article jugé défectueux : le robot va le retirer</span>
+    </p>
+  </section>
+
+  <section>
+    <h2>Ce qu'elle voit</h2>
+    <p class="chapeau">L'image de la caméra en direct, annotée par la vision : contour, classe et diamètre de chaque article.</p>
+    <div class="deux">
+      <figure class="camera"><img id="img-camera" src="/camera" alt="Image en direct de la caméra d'inspection"></figure>
+      <div>
+        <dl class="fiche">
+          <dt>Hauteur</dt><dd id="f-hauteur">–</dd>
+          <dt>Orientation</dt><dd>verticale, vers le bas</dd>
+          <dt>Angle de champ</dt><dd id="f-angle">–</dd>
+          <dt>Zone filmée</dt><dd id="f-champ">–</dd>
+          <dt>Image</dt><dd id="f-image">–</dd>
+          <dt>Résolution</dt><dd id="f-mmpx">–</dd>
+          <dt>Distance au robot</dt><dd id="f-distance">–</dd>
+          <dt>Précision</dt><dd id="f-precision">en attente des premiers articles</dd>
+        </dl>
+        <p class="pourquoi">Placée en amont, elle laisse au robot le temps de préparer sa prise : quand un article arrive
+          dans sa zone, le RX90 connaît déjà sa classe et sa position.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Comment elle juge un article</h2>
+    <p id="dernier" class="chapeau">Valeurs du dernier article sorti de la zone filmée : en attente.</p>
+    <ol class="etapes">
+      <li>
+        <div><h3>Repérer les articles</h3>
+          <p>Les pixels jaunes (teinte 18 à 40, saturation et luminosité d'au moins 90) forment un masque ; chaque
+            tache est un article.</p></div>
+        <div class="valeurs"><div><span>Article</span><b id="e-id">–</b></div>
+          <div><span>Images analysées</span><b id="e-images">–</b></div></div>
+      </li>
+      <li>
+        <div><h3>Passer en millimètres</h3>
+          <p>Chaque pixel est projeté sur le plan du dessus des articles, avec le modèle sténopé de la caméra.</p></div>
+        <div class="valeurs"><div><span>Focale</span><b id="e-fx">–</b></div>
+          <div><span>Échelle</span><b id="e-mmpx">–</b></div></div>
+      </li>
+      <li>
+        <div><h3>Mesurer</h3>
+          <p>Sur l'image où l'article est le plus près du centre.</p></div>
+        <div class="valeurs">
+          <div><span>Diamètre équivalent</span><b id="e-diam">–</b></div>
+          <div><span>Trou central</span><b id="e-trou">–</b></div>
+          <div><span>Tache brûlée</span><b id="e-brule">–</b></div>
+          <div><span>Creux du bord</span><b id="e-creux">–</b></div>
+        </div>
+      </li>
+      <li>
+        <div><h3>Décider</h3>
+          <p>Les règles sont testées dans l'ordre ; la première vraie donne la classe.</p></div>
+        <div class="regles" id="e-regles">
+          <div class="regle" data-c="sans_trou">trou &lt; 40 mm² : sans trou</div>
+          <div class="regle" data-c="brulure">tache &gt; 20 mm² : brûlure</div>
+          <div class="regle" data-c="ebrechee">creux &gt; 2,5 mm : ébréchée</div>
+          <div class="regle" data-c="hors_cote">diamètre hors 60 ± 3,5 mm : hors cote</div>
+          <div class="regle ok" data-c="ok">sinon : conforme</div>
+        </div>
+      </li>
+      <li>
+        <div><h3>Suivre et voter</h3>
+          <p>L'article est suivi d'image en image. À sa sortie de la zone, la classe majoritaire et sa position sont
+            envoyées au robot.</p></div>
+        <div class="valeurs">
+          <div><span>Classe retenue</span><b id="e-classe">–</b></div>
+          <div><span>Accord des images</span><b id="e-conf">–</b></div>
+          <div><span>Position envoyée</span><b id="e-pos">–</b></div>
+        </div>
+      </li>
+    </ol>
+  </section>
+</main>
+
+<main id="onglet-robot" role="tabpanel" aria-labelledby="t-robot" hidden>
+  <section>
+    <h2>Ce que fait le robot</h2>
+    <dl class="etat-robot">
+      <div><dt>Phase</dt><dd id="r-phase">–</dd></div>
+      <div><dt>Dernière prise</dt><dd id="r-prise">aucune pour l'instant</dd></div>
+    </dl>
+  </section>
+
+  <section>
+    <h2>MGI de la dernière prise</h2>
+    <p class="chapeau" id="r-mgi-intro">Au premier article défectueux, le superviseur calcule sa prise : ses valeurs s'afficheront ici.</p>
+    <dl class="donnees">
+      <dt>Point visé (monde)</dt><dd id="r-p-monde">–</dd>
+      <dt>Même point dans R0</dt><dd id="r-p-r0">–</dd>
+      <dt>Axe d'approche a</dt><dd id="r-a">–</dd>
+      <dt>Centre du poignet</dt><dd id="r-pw">–</dd>
+    </dl>
+    <div class="defile">
+      <table class="solutions">
+        <thead><tr><th class="g">Épaule</th><th class="g">Coude</th><th class="g">Poignet</th>
+          <th>q1</th><th>q2</th><th>q3</th><th>q4</th><th>q5</th><th>q6</th><th>MGD</th></tr></thead>
+        <tbody id="r-solutions"><tr><td class="g" colspan="10">–</td></tr></tbody>
+      </table>
+    </div>
+    <p class="note" id="r-choix">Angles en degrés. En rouge : angle hors des butées du RX90. Colonne MGD : écart entre MGD(q) et le point visé.</p>
+  </section>
+
+  <section>
+    <h2>Vérification par le MGD</h2>
+    <div class="verif">
+      <div>
+        <h3>Pendant la planification</h3>
+        <p class="grand" id="r-verif-max">–</p>
+        <p class="note" id="r-verif-texte">Chaque point de la trajectoire calculé par le MGI est repassé dans le MGD.</p>
+      </div>
+      <div>
+        <h3>En direct, sur le robot de Gazebo</h3>
+        <p class="grand" id="r-direct-ecart">–</p>
+        <p class="note">Angles mesurés dans Gazebo, passés dans le MGD, comparés à la position de l'outil donnée par
+          Gazebo (TF), au même instant.</p>
+      </div>
+    </div>
+    <div class="defile">
+      <table class="solutions" style="margin-top: 12px">
+        <thead><tr><th class="g"></th><th>q1</th><th>q2</th><th>q3</th><th>q4</th><th>q5</th><th>q6</th></tr></thead>
+        <tbody><tr><td class="g">Angles mesurés (°)</td><td id="r-q1">–</td><td id="r-q2">–</td><td id="r-q3">–</td>
+          <td id="r-q4">–</td><td id="r-q5">–</td><td id="r-q6">–</td></tr></tbody>
+      </table>
+      <table class="solutions" style="margin-top: 8px">
+        <thead><tr><th class="g">Outil dans R0</th><th>x (m)</th><th>y (m)</th><th>z (m)</th></tr></thead>
+        <tbody>
+          <tr><td class="g">Calculé par le MGD</td><td id="r-cx">–</td><td id="r-cy">–</td><td id="r-cz">–</td></tr>
+          <tr><td class="g">Donné par Gazebo (TF)</td><td id="r-gx">–</td><td id="r-gy">–</td><td id="r-gz">–</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Trajectoires articulaires</h2>
+    <p class="chapeau">Les 12 dernières secondes. Toute la prise est calculée d'avance et envoyée en un seul message
+      daté à arm_controller ; pendant la descente et la remontée, un MGI tous les 50 ms fait suivre le tapis à l'outil.</p>
+    <div class="courbes" id="r-courbes"></div>
+    <p class="legende">
+      <span><i class="m"></i>angle mesuré dans Gazebo</span>
+      <span><i class="p"></i>trajectoire planifiée</span>
+      <span><i class="k"></i>contact de la ventouse</span>
+    </p>
+  </section>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const SVG = 'http://www.w3.org/2000/svg';
+const NOMS = { ok: 'conforme', sans_trou: 'sans trou', ebrechee: 'ébréchée', brulure: 'brûlure', hors_cote: 'hors cote' };
+const fr = (x, n = 2) => {
+  const v = Math.abs(Number(x)) < 0.5 * 10 ** -n ? 0 : Number(x);          // pas de « -0,0 »
+  return v.toLocaleString('fr-FR', { minimumFractionDigits: n, maximumFractionDigits: n });
+};
+
+let etat = null, recu = 0, P = null, calqueFait = false, etiquetteCote = null;
+let rtf = 1, precedent = null;      // facteur temps reel estime : temps simule / temps du navigateur
+
+// Projection d'un point du monde (m) sur l'image de la vue d'ensemble (pixels), avec la matrice P du noeud ROS
+function proj(X, Y, Z) {
+  const w = P[2][0] * X + P[2][1] * Y + P[2][2] * Z + P[2][3];
+  if (w < 0.05) return null;
+  return [(P[0][0] * X + P[0][1] * Y + P[0][2] * Z + P[0][3]) / w,
+          (P[1][0] * X + P[1][1] * Y + P[1][2] * Z + P[1][3]) / w];
+}
+
+function el(nom, attributs, parent) {
+  const e = document.createElementNS(SVG, nom);
+  for (const [k, v] of Object.entries(attributs)) e.setAttribute(k, v);
+  parent.appendChild(e);
+  return e;
+}
+const pts = liste => liste.map(p => p.map(c => c.toFixed(1)).join(',')).join(' ');
+
+// trait blanc dessous + trait de couleur dessus : lisible sur le sol clair comme sur le tapis noir
+function trait(parent, a, b, classe, largeur) {
+  el('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: 'halo', 'stroke-width': largeur + 2.4 }, parent);
+  el('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1], class: classe, 'stroke-width': largeur }, parent);
+}
+
+function etiquette(texte, detail, p, classes = '') {
+  const d = document.createElement('div');
+  d.className = 'etiquette ' + classes;
+  d.innerHTML = `<b>${texte}</b>` + (detail ? `<span>${detail}</span>` : '');
+  d.style.left = `${(100 * p[0] / 960).toFixed(2)}%`;
+  d.style.top = `${(100 * p[1] / 540).toFixed(2)}%`;
+  $('fig-vue').appendChild(d);
+  return d;
+}
+
+// ----------------------------------------------------------------- reperes fixes, dessines une fois
+function dessinerCalque(e) {
+  const L = e.ligne, c = e.camera, g = $('statique');
+  const xl = L.x_ligne, yc = L.camera_y, zt = L.z_tapis, h = L.camera_hauteur;
+  const dx = c.champ_x / 2, dy = c.champ_y / 2;
+  const oeil = proj(xl, yc, zt + h);
+  const coins = [[xl - dx, yc - dy], [xl + dx, yc - dy], [xl + dx, yc + dy], [xl - dx, yc + dy]].map(q => proj(q[0], q[1], zt));
+  if (!oeil || coins.some(q => !q)) return false;
+
+  // zone filmee sur le tapis, puis le cone de vision
+  el('polygon', { points: pts(coins), class: 'halo', 'stroke-width': 4 }, g);
+  el('polygon', { points: pts(coins), id: 'champ', stroke: 'var(--optique-vif)', 'stroke-width': 2 }, g);
+  for (const q of coins) trait(g, oeil, q, 'optique', 1.6);
+
+  // camera
+  el('circle', { cx: oeil[0], cy: oeil[1], r: 6.5, fill: '#fff' }, g);
+  el('circle', { cx: oeil[0], cy: oeil[1], r: 4.5, fill: 'var(--optique)' }, g);
+  const ancreCam = proj(xl, yc - 0.30, zt + h + 0.40);
+  el('line', { x1: ancreCam[0], y1: ancreCam[1], x2: oeil[0], y2: oeil[1] - 7, class: 'renvoi' }, g);
+  etiquette("Caméra d'inspection", `fixe, ${fr(h)} m au-dessus du tapis`, ancreCam);
+
+  // robot : etiquette au-dessus de l'epaule
+  const baseRobot = proj(0, 0, 1.3), ancreRobot = proj(0, -0.35, 1.55);
+  el('line', { x1: ancreRobot[0], y1: ancreRobot[1], x2: baseRobot[0], y2: baseRobot[1], class: 'renvoi' }, g);
+  etiquette('Robot RX90', 'retire les articles défectueux', ancreRobot, 'neutre');
+
+  // cote : distance le long du tapis entre l'axe de la camera et l'axe du robot,
+  // dessinee devant le tapis, a mi-hauteur, avec des lignes de rappel qui remontent jusqu'au tapis
+  const xc = xl + L.largeur_tapis / 2 + 0.20, zc = zt / 2;
+  const a = proj(xc, yc, zc), b = proj(xc, 0, zc);
+  for (const y of [yc, 0]) {
+    const haut = proj(xc, y, zt), bas = proj(xc, y, zc - 0.05);
+    el('line', { x1: haut[0], y1: haut[1], x2: bas[0], y2: bas[1], class: 'rappel' }, g);
+  }
+  trait(g, a, b, 'cote', 1.6);
+  for (const [p, sens] of [[a, 1], [b, -1]]) {          // pointes de fleche
+    el('polygon', { points: pts([p, [p[0] + 11 * sens, p[1] - 4], [p[0] + 11 * sens, p[1] + 4]]), fill: '#16212C' }, g);
+  }
+  const milieu = proj(xc, yc / 2, zc - 0.02);
+  etiquetteCote = etiquette(`${fr(Math.abs(yc))} m de la caméra au robot`, '', milieu, 'dessous neutre');
+
+  // sens du tapis
+  const f0 = proj(xl, yc - dy - 0.55, zt + 0.005), f1 = proj(xl, yc - dy - 0.25, zt + 0.005);
+  if (f0 && f1) {
+    const ang = Math.atan2(f1[1] - f0[1], f1[0] - f0[0]), n = [-Math.sin(ang), Math.cos(ang)], u = [Math.cos(ang), Math.sin(ang)];
+    const corps = 4, tete = 9, lg = Math.hypot(f1[0] - f0[0], f1[1] - f0[1]);
+    const q = (s, t) => [f0[0] + u[0] * s + n[0] * t, f0[1] + u[1] * s + n[1] * t];
+    el('polygon', { class: 'fleche', points: pts([q(0, -corps), q(lg - 14, -corps), q(lg - 14, -tete), q(lg, 0),
+                                                  q(lg - 14, tete), q(lg - 14, corps), q(0, corps)]) }, g);
+    etiquette('sens du tapis', '', [f0[0], f0[1] - 12], 'gauche neutre');
+  }
+  return true;
+}
+
+// ----------------------------------------------------------------- articles juges, suivis en direct
+function dessinerAnneaux() {
+  requestAnimationFrame(dessinerAnneaux);
+  if (!etat || !calqueFait) return;
+  const g = $('anneaux'), L = etat.ligne, c = etat.camera;
+  const dt = Math.min((performance.now() - recu) / 1000, 0.5);
+  // position a l'instant ou l'image affichee a ete prise
+  const avance = etat.vitesse * (rtf * dt - (etat.retard_vue || 0));
+  g.replaceChildren();
+  let dansLeChamp = false;
+  for (const a of etat.articles) {
+    const y = a.y + avance;
+    if (Math.abs(a.x - L.x_ligne) < c.champ_x / 2 && Math.abs(y - L.camera_y) < c.champ_y / 2) dansLeChamp = true;
+    if (!a.vision) continue;
+    const m = proj(a.x, y, a.z), ry = proj(a.x, y + 0.045, a.z), rx = proj(a.x + 0.045, y, a.z);
+    if (!m || !rx || !ry) continue;
+    el('ellipse', { cx: m[0], cy: m[1], rx: Math.abs(ry[0] - m[0]) + 1, ry: Math.abs(rx[1] - m[1]) + 1,
+                    class: 'anneau ' + (a.vision === 'ok' ? 'conforme' : 'defaut') }, g);
+  }
+  const champ = $('champ');
+  if (champ) champ.classList.toggle('actif', dansLeChamp);
+}
+
+// ----------------------------------------------------------------- textes
+function majTextes(e) {
+  const c = e.camera, L = e.ligne, d = e.detection, ev = e.evaluation;
+  $('liaison').textContent = `en direct, t = ${fr(e.t, 0)} s`;
+  if (c.fx) {
+    $('f-hauteur').textContent = `${fr(L.camera_hauteur)} m au-dessus du tapis`;
+    $('f-angle').textContent = `${fr(c.angle_deg, 0)}°`;
+    $('f-champ').textContent = `${fr(c.champ_y)} m le long du tapis × ${fr(c.champ_x)} m en travers`;
+    $('f-image').textContent = `${c.largeur} × ${c.hauteur} pixels, 15 images par seconde`;
+    $('f-mmpx').textContent = `${fr(c.mm_par_px, 2)} mm par pixel`;
+    $('e-fx').textContent = `${fr(c.fx, 0)} pixels`;
+    $('e-mmpx').textContent = `${fr(c.mm_par_px, 3)} mm par pixel`;
+  }
+  const dist = Math.abs(L.camera_y);
+  if (etiquetteCote && e.vitesse > 0)
+    etiquetteCote.innerHTML = `<b>${fr(dist)} m de la caméra au robot</b><span>soit ${fr(dist / e.vitesse, 0)} s de tapis</span>`;
+  $('f-distance').textContent = e.vitesse > 0 ? `${fr(dist)} m en amont, ${fr(dist / e.vitesse, 0)} s de tapis` : `${fr(dist)} m en amont`;
+  if (ev && ev.articles) {
+    const nonVus = ev.non_vus ? `, dont ${ev.non_vus} non ${ev.non_vus > 1 ? 'vus' : 'vu'}` : '';
+    $('f-precision').textContent = `${fr(100 * ev.taux, 0)} % bien classés sur ${ev.articles} articles${nonVus} ; ` +
+                                  `position à ${fr(ev.erreur_moyenne_mm, 1)} mm près`;
+  }
+  if (d) {
+    const m = d.mesures || {};
+    $('dernier').innerHTML = `Valeurs du dernier article sorti de la zone filmée : n° ${d.id}, ` +
+      `<span class="verdict ${d.defaut ? 'defaut' : ''}">${NOMS[d.classe]}</span>`;
+    $('e-id').textContent = `n° ${d.id}`;
+    $('e-images').textContent = d.images;
+    $('e-diam').textContent = `${fr(d.diametre_mm, 1)} mm`;
+    $('e-trou').textContent = m.aire_trou !== undefined ? `${fr(m.aire_trou, 0)} mm²` : '–';
+    $('e-brule').textContent = m.aire_brulee !== undefined ? `${fr(m.aire_brulee, 0)} mm²` : '–';
+    $('e-creux').textContent = m.creux !== undefined ? `${fr(m.creux, 1)} mm` : '–';
+    $('e-classe').textContent = NOMS[d.classe];
+    $('e-conf').textContent = `${fr(100 * d.confiance, 0)} %`;
+    $('e-pos').textContent = `x = ${fr(d.x, 3)} m, y = ${fr(d.y, 3)} m`;
+    document.querySelectorAll('#e-regles .regle').forEach(r => r.classList.toggle('active', r.dataset.c === d.classe));
+  }
+}
+
+// ----------------------------------------------------------------- onglets (J11)
+const ONGLETS = { camera: $('t-camera'), robot: $('t-robot') };
+function montrer(nom) {
+  for (const [n, b] of Object.entries(ONGLETS)) {
+    const actif = n === nom;
+    b.setAttribute('aria-selected', actif);
+    $('onglet-' + n).hidden = !actif;
+  }
+  // les flux video ne tournent que si l'onglet camera est visible (moins de calcul pour le PC)
+  for (const [id, src] of [['img-vue', '/vue'], ['img-camera', '/camera']]) {
+    const img = $(id);
+    if (!img) continue;
+    if (nom === 'camera') { if (img.getAttribute('src') !== src) img.src = src; } else img.removeAttribute('src');
+  }
+  try { localStorage.setItem('rx90-onglet', nom); } catch (_) {}
+  if (location.hash !== '#' + nom) history.replaceState(null, '', '#' + nom);
+}
+for (const [n, b] of Object.entries(ONGLETS)) b.addEventListener('click', () => montrer(n));
+{
+  let depart = location.hash.slice(1);
+  if (!ONGLETS[depart]) { try { depart = localStorage.getItem('rx90-onglet'); } catch (_) {} }
+  if (ONGLETS[depart] && depart !== 'camera') montrer(depart);
+}
+
+// ----------------------------------------------------------------- onglet robot
+const NOMS_CONFIG = { avant: 'avant', arriere: 'arrière', haut: 'haut', bas: 'bas' };
+const vec = (v, n = 3) => '(' + v.map(a => fr(a, n)).join(' ; ') + ')';
+const mmPetit = x => x < 1e-4 ? '< 0,0001 mm' : `${fr(x, 4)} mm`;
+let historique = [], rapportAffiche = null;
+
+function majRobot(e) {
+  const r = e.robot;
+  $('r-phase').textContent = r.phase || '–';
+  const dp = r.derniere_prise;
+  if (dp) $('r-prise').textContent = `article n° ${dp.id} (${NOMS[dp.classe]}), saisi en y = ${fr(dp.y_prise, 2)} m, ` +
+                                     `cycle de ${fr(dp.cycle_s, 1)} s`;
+  // historique des angles mesures
+  const dernier = historique.length ? historique[historique.length - 1][0] : -1;
+  for (const q of r.q) if (q[0] > dernier) historique.push(q);
+  while (historique.length && historique[0][0] < e.t - 12.5) historique.shift();
+
+  if (r.mgi && r.mgi !== rapportAffiche && (!rapportAffiche || r.mgi.t_calcul !== rapportAffiche.t_calcul)) {
+    rapportAffiche = r.mgi;
+    afficherMGI(r.mgi);
+  }
+  if (r.mgd) {
+    const m = r.mgd;
+    m.q_deg.forEach((a, i) => { $('r-q' + (i + 1)).textContent = fr(a, 1); });
+    ['x', 'y', 'z'].forEach((c, i) => {
+      $('r-c' + c).textContent = fr(m.calcul[i], 4);
+      $('r-g' + c).textContent = fr(m.gazebo[i], 4);
+    });
+    $('r-direct-ecart').textContent = m.ecart_mm < 0.01 ? 'écart < 0,01 mm' : `écart ${fr(m.ecart_mm, 2)} mm`;
+  }
+  dessinerCourbes(e.t);
+}
+
+function afficherMGI(m) {
+  const c = m.contact, v = m.verification;
+  $('r-mgi-intro').innerHTML = `Article n° ${m.id} (${NOMS[m.classe]}) : on veut la ventouse au point de contact, ` +
+    `axe d'approche vertical vers le bas. Le MGI analytique (découplage du poignet) donne ` +
+    `<b>${c.solutions.length} solutions</b> ; le superviseur en retient une.`;
+  $('r-p-monde').textContent = vec(c.p_monde) + ' m';
+  $('r-p-r0').textContent = vec(c.p_R0) + ' m';
+  $('r-a').textContent = vec(c.approche, 0);
+  $('r-pw').textContent = vec(c.poignet) + ' m  (P − r7·a, r7 = 0,10 m)';
+  const lignes = c.solutions.map(s => {
+    const classe = s.retenue ? 'retenue' : (s.dans_butees ? '' : 'exclue');
+    const angles = s.q_deg.map((a, i) => `<td class="${s.hors_butees.includes(i + 1) ? 'hors' : ''}">${fr(a, 1)}</td>`).join('');
+    return `<tr class="${classe}"><td class="g">${NOMS_CONFIG[s.epaule]}</td><td class="g">${NOMS_CONFIG[s.coude]}</td>` +
+           `<td class="g">q5 ${s.poignet === 'positif' ? '> 0' : '< 0'}</td>${angles}<td>${mmPetit(s.erreur_mm)}</td></tr>`;
+  });
+  $('r-solutions').innerHTML = lignes.join('');
+  const dans = c.solutions.filter(s => s.dans_butees).length;
+  $('r-choix').innerHTML = `Angles en degrés ; en rouge, un angle hors des butées du RX90. ${dans} solutions sur ` +
+    `${c.solutions.length} respectent les butées. Retenue (surlignée) : épaule avant, coude haut, et la plus proche ` +
+    `de la position précédente du robot, pour le plus petit déplacement. Colonne MGD : écart entre MGD(q) et le point visé.`;
+  $('r-verif-max').textContent = `${v.appels} points, écart max ${mmPetit(v.pos_max_mm)}`;
+  $('r-verif-texte').textContent = `Pour cette prise, le MGI a été appelé ${v.appels} fois (approche, suivi du tapis, ` +
+    `bac). Chaque solution repassée dans le MGD retombe sur le point demandé : position à ${mmPetit(v.pos_max_mm)} près, ` +
+    `orientation à ${v.ang_max_deg < 1e-4 ? '< 0,0001' : fr(v.ang_max_deg, 4)}° près. La trajectoire envoyée compte ${m.points_envoyes} points.`;
+}
+
+function dessinerCourbes(maintenant) {
+  const boite = $('r-courbes');
+  if ($('onglet-robot').hidden) return;
+  const W = 920, H = 58, G = 70, D = 8, duree = 12, t0 = maintenant - duree;
+  const X = t => G + (t - t0) / duree * (W - G - D);
+  const plan = rapportAffiche ? rapportAffiche.trajectoire.filter(p => p[0] >= t0 - 0.2 && p[0] <= maintenant + 0.2) : [];
+  const phases = rapportAffiche ? rapportAffiche.phases : [];
+  const debutSuivi = phases.find(p => p[1].startsWith('descente')), finSuivi = phases.find(p => p[1].startsWith('transfert'));
+  const tContact = rapportAffiche ? rapportAffiche.t_contact : null;
+  let html = '';
+  for (let j = 1; j <= 6; j++) {
+    const valeurs = historique.map(p => p[j]).concat(plan.map(p => p[j]));
+    if (!valeurs.length) break;
+    let bas = Math.min(...valeurs), haut = Math.max(...valeurs);
+    if (haut - bas < 10) { const m = (haut + bas) / 2; bas = m - 5; haut = m + 5; }
+    const marge = (haut - bas) * 0.1; bas -= marge; haut += marge;
+    const Y = a => 6 + (1 - (a - bas) / (haut - bas)) * (H - 12);
+    const chemin = pts => pts.filter(p => p[0] >= t0).map((p, k) => `${k ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[j]).toFixed(1)}`).join('');
+    let svg = `<svg viewBox="0 0 ${W} ${H + (j === 6 ? 16 : 0)}" role="img" aria-label="angle q${j}">`;
+    if (debutSuivi && finSuivi && finSuivi[0] > t0) {
+      const a = Math.max(X(debutSuivi[0]), G), b = Math.min(X(finSuivi[0]), W - D);
+      if (b > a) {
+        svg += `<rect class="bande" x="${a}" y="0" width="${b - a}" height="${H}"/>`;
+        if (j === 1) svg += `<text x="${b + 4}" y="12">suivi du tapis</text>`;
+      }
+    }
+    svg += `<line class="axe" x1="${G}" y1="${H - 1}" x2="${W - D}" y2="${H - 1}"/>`;
+    if (tContact && tContact > t0 && tContact < maintenant + 0.2) {
+      svg += `<line class="contact" x1="${X(tContact)}" y1="0" x2="${X(tContact)}" y2="${H}"/>`;
+    }
+    svg += `<path class="prevue" d="${chemin(plan)}"/><path class="mesure" d="${chemin(historique)}"/>`;
+    svg += `<text class="nom" x="0" y="${H / 2 + 5}">q${j}</text>`;
+    svg += `<text x="${G - 6}" y="${Y(haut - marge) + 4}" text-anchor="end">${fr(haut - marge, 0)}°</text>` +
+           `<text x="${G - 6}" y="${Y(bas + marge) + 4}" text-anchor="end">${fr(bas + marge, 0)}°</text>`;
+    if (j === 6) for (let s = 0; s <= duree; s += 2) {
+      svg += `<text x="${X(t0 + s)}" y="${H + 14}" text-anchor="${s === duree ? 'end' : 'middle'}">${s === duree ? 'maintenant' : '−' + (duree - s) + ' s'}</text>`;
+    }
+    html += svg + '</svg>';
+  }
+  boite.innerHTML = html;
+}
+
+// ----------------------------------------------------------------- liaison avec le noeud ROS
+const debut = performance.now();
+const flux = new EventSource('/etat');
+flux.onmessage = m => {
+  const e = JSON.parse(m.data);
+  if (!e.ligne) return;
+  const maintenant = performance.now();
+  if (precedent && e.t > precedent.t) {
+    const r = (e.t - precedent.t) / ((maintenant - precedent.w) / 1000);
+    if (r > 0.05 && r < 3) rtf = 0.8 * rtf + 0.2 * r;
+  }
+  precedent = { t: e.t, w: maintenant };
+  etat = e; recu = maintenant;
+  $('liaison').className = 'direct';
+  if (!calqueFait && e.vue && e.camera.fx) {
+    P = e.vue.P;
+    calqueFait = dessinerCalque(e);
+  }
+  if (!e.vue && performance.now() - debut > 15000 && !$('absent-vue')) {
+    $('fig-vue').insertAdjacentHTML('beforeend', '<p class="absent" id="absent-vue">Pas de vue d\'ensemble : le monde ' +
+      'chargé n\'a pas la caméra d\'observation. Recopie worlds/cellule_rx90.world du J10, puis relance la ligne.</p>');
+  }
+  majTextes(e);
+  if (e.robot) majRobot(e);
+};
+flux.onerror = () => {
+  $('liaison').textContent = 'liaison perdue : la simulation tourne-t-elle ?';
+  $('liaison').className = 'coupee';
+};
+$('img-camera').onerror = () => {
+  if (!$('img-camera').getAttribute('src')) return;          // flux coupe volontairement (onglet robot)
+  $('img-camera').replaceWith(Object.assign(document.createElement('p'),
+  { className: 'absent', textContent: 'Pas encore d\'image : la caméra démarre avec Gazebo. Recharge la page (F5).' })); };
+requestAnimationFrame(dessinerAnneaux);
+</script>
+</body>
+</html>

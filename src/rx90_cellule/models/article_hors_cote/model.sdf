@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<sdf version="1.6">
+  <model name="article_hors_cote">
+    <link name="corps">
+      <inertial>
+        <pose>0 0 0.0060 0 0 0</pose>
+        <mass>0.0300</mass>
+        <inertia><ixx>5.430e-06</ixx><iyy>5.430e-06</iyy><izz>1.014e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <collision name="collision">
+        <pose>0 0 0.0060 0 0 0</pose>
+        <geometry><cylinder><radius>0.0260</radius><length>0.0120</length></cylinder></geometry>
+        <surface>
+          <friction><ode><mu>0.6</mu><mu2>0.6</mu2></ode></friction>
+          <contact><ode><max_vel>0.1</max_vel><min_depth>0.0005</min_depth></ode></contact>
+        </surface>
+      </collision>
+      <visual name="visual">
+        <geometry><mesh><uri>model://article_hors_cote/meshes/article_hors_cote.dae</uri></mesh></geometry>
+      </visual>
+    </link>
+  </model>
+</sdf>
